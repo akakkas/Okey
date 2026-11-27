@@ -4,6 +4,8 @@ Dört arkadaşın kendi telefonundan oynadığı eşli 101 okey. Kurulum yok, he
 
 **Oyna:** https://akakkas.github.io/Okey/
 
+Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gibi açılır. Tarayıcıda oynarken üstteki ⛶ düğmesi tam ekran yapar.
+
 ## Nasıl oynanır
 1. Biri **Masa kur**'a basar, 4 haneli kodu WhatsApp'tan atar.
 2. Diğerleri kodu girip **Otur**'a basar, sandalye seçer (karşındaki eşin).

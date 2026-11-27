@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f3d2e">
 <title>101 Okey — Bizim Masa</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -42,14 +45,17 @@ input{font:inherit;padding:10px;border-radius:10px;border:0;width:100%}
 .badge.off{background:#b8432f}
 #oppTop{grid-column:1/4;display:flex;justify-content:center}
 #oppTop .opp{flex-direction:row;gap:8px;padding:3px 10px}
-#center{background:#13583f;border-radius:12px;padding:4px;overflow:auto;display:flex;flex-direction:column;gap:4px;min-height:0}
-#centerTop{display:flex;align-items:center;gap:10px;justify-content:center}
+#center{background:#13583f;border-radius:12px;padding:4px;overflow:hidden;display:flex;gap:6px;min-height:0}
+#centerTop{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-start;width:64px;flex:none}
+#centerTop #turnMsg{font-size:11px!important;max-width:64px!important;text-align:center}
+#deck{width:34px!important;height:46px!important}
 #deck{width:40px;height:54px;border-radius:6px;background:repeating-linear-gradient(45deg,#c9b27a,#c9b27a 4px,#b89c5e 4px,#b89c5e 8px);display:flex;align-items:center;justify-content:center;font-weight:800;color:#3a2c10;border:2px solid #f3efe2}
 #deck.can{box-shadow:0 0 0 3px #f5c542}
-#pers{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+#pers{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:9px 5px;align-content:flex-start;overflow:auto;padding-top:7px;--pw:24px}
 .per{display:flex;gap:1px;padding:2px;border-radius:6px;background:#0f3d2e88;position:relative}
+.per .tile.sm{width:var(--pw);height:calc(var(--pw)*1.38);font-size:calc(var(--pw)*.62)}
 .per.target{outline:2px dashed #f5c542}
-.per .own{position:absolute;top:-8px;left:2px;font-size:9px;background:#0f3d2e;padding:0 3px;border-radius:4px}
+.per .own{position:absolute;top:-8px;left:2px;font-size:8px;line-height:10px;background:#0f3d2e;padding:0 3px;border-radius:4px;white-space:nowrap}
 .tile{width:28px;height:40px;border-radius:5px;background:#f6f1df;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:17px;position:relative;box-shadow:0 2px 0 #b9ad87;flex:none}
 .tile.sm{width:20px;height:28px;font-size:12px;box-shadow:0 1px 0 #b9ad87}
 .tile.c0{color:#d39a00}.tile.c1{color:#1d5fd1}.tile.c2{color:#1b1b1b}.tile.c3{color:#cf2b2b}.tile.c4{color:#7a4fbf}
@@ -122,6 +128,7 @@ td,th{padding:3px 6px;border-bottom:1px solid #fff2;text-align:left;vertical-ali
   <div id="top">
     <b id="tScore"></b><span id="tEl"></span><span class="sp"></span>
     <span id="tInfo"></span>
+    <button id="btnFs" class="alt" style="padding:4px 10px">⛶</button>
     <button id="btnLaf" style="padding:4px 10px">💬</button>
     <button id="btnSkor" class="alt" style="padding:4px 10px">📋</button>
   </div>
@@ -793,6 +800,7 @@ function render() {
   $('#gost').innerHTML = tileHTML(V.gosterge, 'sm');
   $('#turnMsg').innerHTML = V.elOver ? 'El bitti' : myTurn ? (V.phase === 'draw' ? '<b>Sıra sende:</b> desteden çek ya da soldan al' : '<b>Sıra sende:</b> aç / işle / at') : `${esc(V.seats[V.turn].name)} oynuyor…`;
   $('#pers').innerHTML = V.pers.map((p, i) => `<div class="per ${isleMode ? 'target' : ''}" data-per="${i}"><span class="own">${esc(V.seats[p.owner].name)}</span>${perOrder(p, Gv()).map(t => tileHTML(t, 'sm')).join('')}</div>`).join('');
+  fitPers();
   // ben
   const myPile = V.piles[V.me];
   $('#myInfo').innerHTML = `<b>${esc(V.seats[V.me].name)}</b><span class="badge ${V.opened[V.me] ? 'ok' : ''}">${V.opened[V.me] ? 'açtın' : 'açmadın'}</span>${tileHTML(myPile.top, 'sm')}<span>${V.pen[V.me] ? 'ceza ' + V.pen[V.me] : ''}</span>`;
@@ -934,6 +942,23 @@ $('#bSeri').onclick = () => { const r = autoSeri(V.hand, Gv()); rack = layout(r.
 $('#bCift').onclick = () => { const r = autoCift(V.hand, Gv()); rack = layout(r.groups, r.rest, r.wilds); saveRack(); render(); };
 document.querySelectorAll('.seat').forEach(el => el.onclick = () => send({ t: 'sit', seat: +el.dataset.s, name: me.name }));
 $('#btnStart').onclick = () => hostStart();
+
+// ---------------------------------------------------------------- TAM EKRAN
+function tamEkran() {
+  const d = document.documentElement;
+  const req = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (!document.fullscreenElement && req) Promise.resolve(req.call(d)).then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch { } }).catch(() => { });
+}
+$('#btnFs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else tamEkran(); };
+['#btnCreate', '#btnJoin', '#btnWatch', '#btnDemo'].forEach(b => $(b).addEventListener('click', tamEkran));
+// perler sığmazsa taşları küçült
+function fitPers() {
+  const el = $('#pers'); if (!el) return;
+  let w = 26; el.style.setProperty('--pw', w + 'px');
+  while (el.scrollHeight > el.clientHeight + 1 && w > 13) { w--; el.style.setProperty('--pw', w + 'px'); }
+}
+window.addEventListener('resize', () => { if (V && V.started) fitPers(); });
+document.addEventListener('fullscreenchange', () => setTimeout(fitPers, 200));
 
 // ---------------------------------------------------------------- GİRİŞ
 $('#inName').value = me.name;
