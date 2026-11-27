@@ -253,7 +253,8 @@ function swappableWild(per, tile, G) {
   return per.tiles.find(w => {
     const r = per.rep[w.id]; if (!r) return false;
     if (per.type === 'run') return r.c === e.c && r.n === e.n;
-    return e.n === per.n && !setColors(per, G).includes(e.c);
+    const cs = setColors(per, G);          // kütte okey ancak 4 renk tamamlanınca alınır
+    return cs.length === 3 && e.n === per.n && !cs.includes(e.c);
   }) || null;
 }
 // Ekranda gösterim sırası: okey durduğu yerde
@@ -329,7 +330,7 @@ function act(G, s, a) {
       if (a.mode === 'cift') {
         if (infos.some(x => x.type !== 'pair')) return { err: 'Çiftte sadece ikili olur' };
         if (!G.opened[s] && infos.length < 5) return { err: `${infos.length} çift var, en az 5 lazım` };
-        if (G.opened[s] === 'seri') return { err: 'Seriyle açtın, çift açamazsın' };
+        if (G.opened[s] === 'seri' && !G.opened.includes('cift')) return { err: 'Masada çift açan yok; seriyle açan çift indiremez' };
       } else {
         if (infos.some(x => x.type === 'pair')) return { err: 'Seri açışta ikili olmaz' };
         const tot = infos.reduce((a, x) => a + x.value, 0);
@@ -354,6 +355,20 @@ function act(G, s, a) {
         per.tiles[k] = hand[i]; delete per.rep[w.id]; hand[i] = w;
         if (TEAM(per.owner) !== TEAM(s)) penalty(G, per.owner, 'yerdeki okeyi kaptırdı');
         return { ok: true, okeyAldi: true };
+      }
+      // kütte 2 eksik renk varsa ikisi birden elindeyse: biri işlenir, diğeri okeyin yerine geçer
+      if (per.type === 'set' && per.tiles.some(t => per.rep[t.id])) {
+        const e = eff(hand[i], G), cs = setColors(per, G);
+        if (cs.length === 2 && e.n === per.n && !cs.includes(e.c)) {
+          const j = hand.findIndex((t, k) => k !== i && !isWild(t, G) && eff(t, G).n === per.n && !cs.includes(eff(t, G).c) && eff(t, G).c !== e.c);
+          if (j >= 0) {
+            const a = hand[i], b = hand[j], ww = per.tiles.find(t => per.rep[t.id]);
+            per.tiles[per.tiles.indexOf(ww)] = b; delete per.rep[ww.id]; per.tiles.push(a);
+            G.hands[s] = hand.filter(t => t !== a && t !== b); G.hands[s].push(ww);
+            if (TEAM(per.owner) !== TEAM(s)) penalty(G, per.owner, 'yerdeki okeyi kaptırdı');
+            return { ok: true, okeyAldi: true };
+          }
+        }
       }
       if (!canAppend(per, hand[i], G)) return { err: 'Bu taş bu pere işlenmez' };
       if (hand.length === 1) return { err: 'Son taşı işleyemezsin, atarak bitir' };

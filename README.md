@@ -17,11 +17,13 @@ Dört arkadaşın kendi telefonundan oynadığı eşli 101 okey. Kurulum yok, he
 - Boşlukla ayrılmış taşlar bir per sayılır. **Aç · 96** düğmesi dizdiğin perlerin toplamını canlı gösterir.
 - **İşle:** taşı seç → İşle → masadaki pere dokun.
 - **Yerdeki okeyi almak:** okeyin yerine geçtiği taşı seç → İşle → o pere dokun. Okey eline gelir; per rakibinse rakibe 101 yazılır.
+  - Kütte (ör. 13-13-okey) okey ancak 4 renk tamamlanınca alınır: tek 13 işlersen sadece işlenir. Eksik iki 13 de elindeyse birine dokunman yeter, ikisi birden işlenir ve okey eline gelir.
 - **At:** taşı seç → At.
 - Desteden çekmek için desteye, soldakinin taşını almak için onun attığı taşa dokun.
 
 ## Masa kuralları (kodda olanlar)
 - Açma 101 ya da 5 çift. Çift açanın eli ×2.
+- Masada biri çiftten açtıysa, seriyle açmış olan da elindeki çiftleri yere indirebilir (**Çift aç**).
 - Normal bitiş: biten ekip −100, karşı eller sayılır, açmayan 200.
 - Okeyle bitiş: karşı eller ×2, çift açan ×4, açmayan 400.
 - Elden bitme 800 / okeyle 1600 (masada kimse açmamışsa, bir kez).
