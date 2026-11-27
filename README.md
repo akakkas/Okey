@@ -9,6 +9,7 @@ Dört arkadaşın kendi telefonundan oynadığı eşli 101 okey. Kurulum yok, he
 2. Diğerleri kodu girip **Otur**'a basar, sandalye seçer (karşındaki eşin).
 3. 4 kişi oturunca masayı kuran **Dağıt**'a basar.
 4. İzlemek isteyen kodu girip **Yancı olarak izle**'ye basar (en fazla 3 kişi, 3 saniye geriden izler).
+5. Kimse yoksa **🤖 Botlarla dene** ile tek başına masaya otur; diğer üç koltukta botlar oynar.
 
 ## Istaka
 - Taşa dokun → seçilir. Boş göze ya da başka taşa dokun → yer değiştirir.

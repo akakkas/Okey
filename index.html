@@ -96,6 +96,7 @@ td,th{padding:3px 6px;border-bottom:1px solid #fff2;text-align:left;vertical-ali
     <button id="btnCreate">Masa kur</button>
     <div class="row"><input id="inCode" placeholder="Masa kodu" inputmode="numeric" maxlength="4"><button id="btnJoin" class="alt">Otur</button></div>
     <button id="btnWatch" class="alt">Yancı olarak izle 👀</button>
+    <button id="btnDemo" style="background:#f5c542">🤖 Botlarla dene (tek başına)</button>
     <div id="startErr" style="color:#ffb4a6;font-size:14px"></div>
   </div>
 </div>
@@ -464,7 +465,7 @@ let isleMode = false;
 
 // ---------------------------------------------------------------- HOST
 let H = null;   // {G, seats:[{name,conn,online,offAt}], yanci:[{name,conn,watch}], started}
-function hostSave() { if (H) LS.set('host_' + me.code, { G: H.G, seats: H.seats.map(x => x && { name: x.name }), started: H.started }); }
+function hostSave() { if (H && !H.demo) LS.set('host_' + me.code, { G: H.G, seats: H.seats.map(x => x && { name: x.name }), started: H.started }); }
 function hostCreate() {
   me.code = String(1000 + Math.floor(Math.random() * 9000)); me.host = true;
   H = { G: null, seats: [null, null, null, null], yanci: [], pending: [], started: false };
@@ -580,6 +581,35 @@ function hostBroadcast() {
   H.yanci.forEach(y => { const v = viewFor(y.watch, true); setTimeout(() => { try { y.conn.send({ t: 'view', v }); } catch { } }, H.G && !H.G.elOver ? 3000 : 0); });
   onMsg({ t: 'view', v: viewFor(me.seat ?? 0, false) });
   hostSave();
+}
+
+// ---------------------------------------------------------------- BOTLARLA DENEME
+function demoStart() {
+  me.host = true; me.code = 'DEMO'; me.seat = 0;
+  const bot = n => ({ name: n, online: true, bot: true });
+  H = { demo: true, G: null, seats: [{ name: me.name, online: true, local: true }, bot('Çetin 🤖'), bot('Medeni 🤖'), bot('Ercan 🤖')], yanci: [], pending: [], started: false };
+  hostStart(); setInterval(botTick, 900);
+}
+let botBusy = false;
+function botTick() {
+  const G = H && H.G; if (!G || G.elOver || botBusy) return;
+  const s = G.turn; if (!H.seats[s].bot) return;
+  botBusy = true;
+  try {
+    const run = a => { const n = G.penLog.length, r = act(G, s, a); if (G.penLog.length > n) hostStamp(G.penLog[G.penLog.length - 1]); return r; };
+    if (G.phase === 'draw') { run({ type: 'draw' }); if (G.elOver) return hostBroadcast(); }
+    const a = autoSeri(G.hands[s], G);
+    if (!G.opened[s] && a.groups.length) run({ type: 'open', mode: 'seri', groups: a.groups.map(g => g.map(t => t.id)) });
+    if (!G.opened[s]) { const c = autoCift(G.hands[s], G); if (c.groups.length >= 5) run({ type: 'open', mode: 'cift', groups: c.groups.map(g => g.map(t => t.id)) }); }
+    if (G.opened[s] === 'seri') { const b = autoSeri(G.hands[s], G).groups; if (b.length) run({ type: 'open', mode: 'seri', groups: b.map(g => g.map(t => t.id)) }); }
+    if (G.opened[s]) for (const t of G.hands[s].slice()) { const i = G.pers.findIndex(p => canAppend(p, t, G)); if (i >= 0 && G.hands[s].length > 1) run({ type: 'isle', tid: t.id, per: i }); }
+    const rest = autoSeri(G.hands[s], G).rest.filter(t => !isWild(t, G));
+    const safe = rest.filter(t => !G.pers.some(p => canAppend(p, t, G)));
+    const pick = safe.sort((x, y) => eff(y, G).n - eff(x, G).n)[0] || rest[0] || G.hands[s].find(t => !isWild(t, G)) || G.hands[s][0];
+    run({ type: 'discard', tid: pick.id });
+    if (Math.random() < 0.12) hostLaf(H.seats[s].name, VARSAYILAN_LAF.oyuncu[Math.floor(Math.random() * VARSAYILAN_LAF.oyuncu.length)]);
+    hostBroadcast();
+  } finally { botBusy = false; }
 }
 
 // ---------------------------------------------------------------- İSTEMCİ
@@ -804,6 +834,7 @@ $('#btnCreate').onclick = () => {
   hostCreate();
 };
 $('#btnJoin').onclick = () => { if (!needName()) return; const c = $('#inCode').value.trim(); if (!/^\d{4}$/.test(c)) return $('#startErr').textContent = '4 haneli kod gir'; clientJoin(c, 'oyuncu'); };
+$('#btnDemo').onclick = () => { me.name = $('#inName').value.trim() || 'Kemal'; demoStart(); };
 $('#btnWatch').onclick = () => { if (!needName()) return; const c = $('#inCode').value.trim(); if (!/^\d{4}$/.test(c)) return $('#startErr').textContent = '4 haneli kod gir'; clientJoin(c, 'yanci'); };
 if (typeof Peer === 'undefined') $('#startErr').textContent = 'Bağlantı kütüphanesi yüklenemedi, interneti kontrol et';
 setInterval(() => { if (H && H.started && H.seats.some(x => x && !x.online)) hostBroadcast(); }, 15000);
