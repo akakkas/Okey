@@ -701,7 +701,7 @@ function viewFor(seat, asYanci) {
     gosterge: G.gosterge, okC: G.okC, okN: G.okN, deck: G.deck.length,
     piles: G.piles.map(p => ({ top: p[p.length - 1] || null, n: p.length })),
     pers: G.pers, opened: G.opened, turn: G.turn, phase: G.phase, side: G.turn === seat ? G.side : null,
-    secondChance: G.turn === seat && G.secondChance, pen: G.pen,
+    secondChance: G.turn === seat && G.secondChance, pen: G.pen, penLog: G.penLog,
     elNo: G.elNo, turScore: G.turScore, turWins: G.turWins, log: G.log, turHist: G.turHist || [], dealer: G.dealer,
     elOver: reveal ? G.elOver : null, matchOver: G.matchOver, renewNote: G.renewNote || null,
     offline: H.seats.map(x => x && !x.online && x.offAt ? Date.now() - x.offAt : 0)
@@ -799,6 +799,7 @@ function showLobbyOrGame() {
   if (V && V.started) { $('#lobby').classList.add('hidden'); $('#game').classList.remove('hidden'); document.body.classList.add('ingame'); }
   else { $('#lobby').classList.remove('hidden'); $('#game').classList.add('hidden'); document.body.classList.remove('ingame'); }
 }
+const cezaYazi = s => (V.penLog || []).filter(p => p.s === s).map(p => p.why).join(', ');
 function rel(s) { return (s - V.me + 4) % 4; }   // 0 ben, 1 sağ, 2 karşı, 3 sol
 function render() {
   if (!V) return;
@@ -819,7 +820,7 @@ function render() {
     const off = V.offline[s] ? `<span class="badge off">koptu</span>` : '';
     return `<div class="opp ${V.turn === s ? 'turn' : ''}" data-seat="${s}">
       <span class="nm">${esc(V.seats[s].name)}${rel(s) === 2 ? ' 🤝' : ''}</span>
-      <span>${V.counts[s]} taş ${V.pen[s] ? '· ceza ' + V.pen[s] : ''}</span>
+      <span>${V.counts[s]} taş ${V.pen[s] ? '· ceza ' + V.pen[s] : ''}</span>${V.pen[s] ? `<small style="color:#ffb4a6;font-size:10px;text-align:center">${esc(cezaYazi(s))}</small>` : ''}
       <span class="badge ${V.opened[s] ? 'ok' : ''}">${V.opened[s] ? (V.opened[s] === 'cift' ? 'çift açtı' : 'açtı') : 'açmadı'}</span>${off}
       <div class="pile ${isLeft ? 'can' : ''}" data-pile="${s}">${tileHTML(p.top, 'sm')}<span style="font-size:10px">${p.n ? p.n + ' attı' : ''}</span></div>
     </div>`;
@@ -836,7 +837,7 @@ function render() {
   fitPers();
   // ben
   const myPile = V.piles[V.me];
-  $('#myInfo').innerHTML = `<b>${esc(V.seats[V.me].name)}</b><span class="badge ${V.opened[V.me] ? 'ok' : ''}">${V.opened[V.me] ? 'açtın' : 'açmadın'}</span>${tileHTML(myPile.top, 'sm')}<span>${V.pen[V.me] ? 'ceza ' + V.pen[V.me] : ''}</span>`;
+  $('#myInfo').innerHTML = `<b>${esc(V.seats[V.me].name)}</b><span class="badge ${V.opened[V.me] ? 'ok' : ''}">${V.opened[V.me] ? 'açtın' : 'açmadın'}</span>${tileHTML(myPile.top, 'sm')}<span>${V.pen[V.me] ? 'ceza ' + V.pen[V.me] : ''}</span>${V.pen[V.me] ? `<small style="color:#ffb4a6;font-size:10px;text-align:center;line-height:1.1">${esc(cezaYazi(V.me))}</small>` : ''}`;
   renderRack();
   // düğmeler
   const segs = segments(rack).map(g => g.map(id => V.hand.find(t => t.id === id)).filter(Boolean));
