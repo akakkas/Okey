@@ -23,7 +23,7 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
   - Kütte (ör. 13-13-okey) okey ancak 4 renk tamamlanınca alınır: tek 13 işlersen sadece işlenir. Eksik iki 13 de elindeyse birine dokunman yeter, ikisi birden işlenir ve okey eline gelir.
 - **At:** taşı seç → At.
 - Desteden çekmek için desteye, soldakinin taşını almak için onun attığı taşa dokun.
-- Yandan aldığın taşı kullanmadıysan **↩ Yandan aldığımı bırak** ile geri bırakıp desteden çekersin (açmamışsan bu son şansın: yine açamazsan 101).
+- Yandan aldığın taşı kullanmadıysan **↩ Yandan aldığımı bırak** ile geri bırakıp desteden çekersin (ceza yok).
 - **📋 Çetele:** bu turun her elinde kimin kaç yediği, bitiren 🏁; önceki turlar altta.
 
 ## Masa kuralları (kodda olanlar)
@@ -32,7 +32,7 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
 - Normal bitiş: biten ekip −100, karşı eller sayılır, açmayan 200.
 - Okeyle bitiş: karşı eller ×2, çift açan ×4, açmayan 400.
 - Elden bitme 800 / okeyle 1600 (masada kimse açmamışsa, bir kez).
-- 101 ceza: oyun içinde okey atmak, işlek taş atmak, masadaki okeyin yerine geçen taşı atmak, yerdeki okeyi rakibe kaptırmak, yandan alıp açamamak (önce taş geri gider, desteden çekilir; yine açamazsa 101).
+- 101 ceza: oyun içinde okey atmak, işlek taş atmak, masadaki okeyin yerine geçen taşı atmak, yerdeki okeyi rakibe kaptırmak.
 - Açan oyuncunun elinde okey kalırsa okey başına 101 (bir okey 101, iki okey 202); bu ceza katlanmaz. Açmayan zaten 200/400 yer.
 - Deste biterse: son taşı çeken bitiremezse taşını atar ve el kapanır; bu son atış işlek olsa da 101 yazılmaz. Herkes elini sayar, açamayan 200.
 - **El yenilenir** (puan yazılmaz, aynı el, aynı dağıtan): dört oyuncu da çift açarsa ya da deste bittiğinde kimse açmamışsa.

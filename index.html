@@ -395,8 +395,7 @@ function act(G, s, a) {
       hand.splice(i, 1);
       G.piles[G.side.from].push(G.side.tile); G.side = null;
       if (!G.deck.length) return deckEnd(G);
-      hand.push(G.deck.pop());
-      if (!G.opened[s]) G.secondChance = true;      // açmamışsa: yine açamazsa 101
+      hand.push(G.deck.pop());                       // ceza yok: Aç düğmesi 101'i zaten gösteriyor
       return { ok: true };
     }
     case 'discard': {
@@ -408,8 +407,6 @@ function act(G, s, a) {
         if (!G.opened[s]) return { err: 'Açmadan bitemezsin' };
         hand.splice(i, 1); endEl(G, s, isWild(t, G)); return { ok: true, finished: true };
       }
-      if (G.secondChance && !G.opened[s]) penalty(G, s, 'yandan alıp açamadı');
-      G.secondChance = false;
       hand.splice(i, 1);
       const sonTas = !G.deck.length;          // desteden son taşı çekti, bitemedi: bu atış işlek sayılmaz
       if (isWild(t, G)) penalty(G, s, 'okey attı');
@@ -851,7 +848,6 @@ function render() {
   $('#bIsle').textContent = isleMode ? 'İptal' : 'İşle';
   $('#acts').classList.toggle('hidden', !!V.yanci);
   if (V.elOver) renderElOver(); else if ($('#sheet').dataset.k === 'el') closeSheet();
-  if (V.secondChance && !V.opened[V.me]) $('#turnMsg').innerHTML += '<br><span style="color:#ffb4a6">Son şans: açamazsan 101</span>';
   if (myTurn && V.side && V.hand.some(t => t.id === V.side.tile.id)) $('#turnMsg').innerHTML += `<br><button style="padding:4px 6px;font-size:11px;margin-top:4px" onclick="send({t:'act',a:{type:'putBack'}})">↩ Yandan aldığımı bırak</button>`;
 }
 function renderLobby() {
@@ -944,8 +940,8 @@ $('#btnSkor').onclick = () => {
   <button class="alt" onclick="closeSheet()">Kapat</button>`);
 };
 function askCantOpen() {
-  openSheet('ac', `<h3 style="margin:0">Yandan aldın, açman lazım</h3><p>Perlerini dizip <b>Aç</b>'a bas. Açamıyorsan taşı bırak, desteden çekersin. Yine açamazsan 101 yersin.</p>
-  <div class="row"><button class="alt" onclick="closeSheet()">Tekrar dizeyim</button><button class="red" onclick="send({t:'act',a:{type:'putBack'}});closeSheet()">Açamıyorum, taşı bırak</button></div>`);
+  openSheet('ac', `<h3 style="margin:0">Yandan aldın, açman lazım</h3><p>Perlerini dizip <b>Aç</b>'a bas. Açmayacaksan taşı geri bırak, desteden çekersin. Ceza yok.</p>
+  <div class="row"><button class="alt" onclick="closeSheet()">Tekrar dizeyim</button><button class="red" onclick="send({t:'act',a:{type:'putBack'}});closeSheet()">Taşı geri bırak</button></div>`);
 }
 
 // ---------------------------------------------------------------- DOKUNMA
