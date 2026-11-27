@@ -413,6 +413,7 @@ function act(G, s, a) {
       hand.splice(i, 1);
       const sonTas = !G.deck.length;          // desteden son taşı çekti, bitemedi: bu atış işlek sayılmaz
       if (isWild(t, G)) penalty(G, s, 'okey attı');
+      else if (!sonTas && G.pers.some(p => swappableWild(p, t, G))) penalty(G, s, 'okeyin yerine geçen taşı attı');
       else if (!sonTas && G.pers.some(p => canAppend(p, t, G))) penalty(G, s, 'işlek taş attı');
       G.piles[s].push(t);
       G.turn = NEXT(s); G.phase = 'draw'; G.side = null;
