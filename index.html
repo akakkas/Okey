@@ -209,10 +209,58 @@ function groupInfo(tiles, G) {
   }
   return best;
 }
+// Per masaya inince okeyin hangi taşın yerine geçtiği sabitlenir (rep)
+function makePer(owner, tiles, type, G) {
+  const per = { owner, tiles: tiles.slice(), type, rep: {} };
+  const nor = tiles.filter(t => !isWild(t, G)).map(t => eff(t, G));
+  const wl = tiles.filter(t => isWild(t, G));
+  if (type === 'run') {
+    const L = tiles.length, ns = nor.map(x => x.n).sort((a, b) => a - b);
+    let extra = L - (ns[ns.length - 1] - ns[0] + 1);
+    const hi = Math.min(13, ns[ns.length - 1] + extra); extra -= hi - ns[ns.length - 1];
+    const lo = ns[0] - extra;
+    Object.assign(per, { c: nor[0].c, lo, hi });
+    const free = []; for (let n = lo; n <= hi; n++) if (!ns.includes(n)) free.push(n);
+    wl.forEach((w, i) => per.rep[w.id] = { c: nor[0].c, n: free[i] });
+  } else if (type === 'set') {
+    per.n = nor[0].n; wl.forEach(w => per.rep[w.id] = { c: null, n: per.n });
+  }
+  return per;
+}
+const setColors = (per, G) => per.tiles.filter(t => !isWild(t, G)).map(t => eff(t, G).c);
 function canAppend(per, tile, G) {
   if (per.type === 'pair') return false;
-  const g = groupInfo([...per.tiles, tile], G);
-  return g.ok && g.type === per.type;
+  if (per.type === 'run') {
+    if (isWild(tile, G)) return per.hi < 13 || per.lo > 1;
+    const e = eff(tile, G); return e.c === per.c && (e.n === per.lo - 1 || e.n === per.hi + 1);
+  }
+  if (per.tiles.length >= 4) return false;
+  if (isWild(tile, G)) return true;
+  const e = eff(tile, G); return e.n === per.n && !setColors(per, G).includes(e.c);
+}
+function appendTile(per, tile, G) {
+  per.tiles.push(tile);
+  if (per.type === 'run') {
+    const n = isWild(tile, G) ? (per.hi < 13 ? per.hi + 1 : per.lo - 1) : eff(tile, G).n;
+    if (isWild(tile, G)) per.rep[tile.id] = { c: per.c, n };
+    if (n > per.hi) per.hi = n; else per.lo = n;
+  } else if (isWild(tile, G)) per.rep[tile.id] = { c: null, n: per.n };
+}
+// Elindeki taş, perdeki okeyin yerine geçiyorsa o okeyi döndür
+function swappableWild(per, tile, G) {
+  if (per.type === 'pair' || isWild(tile, G)) return null;
+  const e = eff(tile, G);
+  return per.tiles.find(w => {
+    const r = per.rep[w.id]; if (!r) return false;
+    if (per.type === 'run') return r.c === e.c && r.n === e.n;
+    return e.n === per.n && !setColors(per, G).includes(e.c);
+  }) || null;
+}
+// Ekranda gösterim sırası: okey durduğu yerde
+function perOrder(per, G) {
+  if (per.type !== 'run') return per.tiles.slice().sort((a, b) => isWild(a, G) - isWild(b, G));
+  const pos = t => (per.rep[t.id] ? per.rep[t.id].n : eff(t, G).n);
+  return per.tiles.slice().sort((a, b) => pos(a) - pos(b));
 }
 // eldeki taşların ceza değeri
 function handPoints(tiles, G) {
@@ -290,7 +338,7 @@ function act(G, s, a) {
       }
       if (a.groups.flat().length >= hand.length) return { err: 'Bitirmek için elinde atacak bir taş kalmalı' };
       takeOut(G, s, a.groups.flat());
-      tiles.forEach((ts, i) => G.pers.push({ owner: s, tiles: ts, type: infos[i].type }));
+      tiles.forEach((ts, i) => G.pers.push(makePer(s, ts, infos[i].type, G)));
       if (!G.opened[s]) G.opened[s] = a.mode === 'cift' ? 'cift' : 'seri';
       G.side = null; G.secondChance = false;
       return { ok: true };
@@ -300,9 +348,16 @@ function act(G, s, a) {
       if (!G.opened[s]) return { err: 'Açmadan işleyemezsin' };
       const i = findTile(G, s, a.tid); if (i < 0) return { err: 'Taş elinde değil' };
       const per = G.pers[a.per]; if (!per) return { err: 'Per yok' };
+      const w = swappableWild(per, hand[i], G);
+      if (w) {   // yerdeki okeyi al: taş okeyin yerine geçer, okey ele gelir
+        const k = per.tiles.indexOf(w);
+        per.tiles[k] = hand[i]; delete per.rep[w.id]; hand[i] = w;
+        if (TEAM(per.owner) !== TEAM(s)) penalty(G, per.owner, 'yerdeki okeyi kaptırdı');
+        return { ok: true, okeyAldi: true };
+      }
       if (!canAppend(per, hand[i], G)) return { err: 'Bu taş bu pere işlenmez' };
       if (hand.length === 1) return { err: 'Son taşı işleyemezsin, atarak bitir' };
-      per.tiles.push(hand[i]); hand.splice(i, 1);
+      appendTile(per, hand[i], G); hand.splice(i, 1);
       return { ok: true };
     }
     case 'cantOpen': {   // yandan aldı, açamıyor: taş geri, desteden çek, bir şans daha
@@ -394,28 +449,56 @@ function segments(rack) {
   return out;
 }
 // Otomatik diziliş: seri önce, sonra küt, sonra kalanlar
-function autoSeri(tiles, G) {
-  let pool = tiles.slice(); const groups = [];
-  const wilds = pool.filter(t => isWild(t, G)); pool = pool.filter(t => !isWild(t, G));
-  for (let c = 0; c < 4; c++) {
-    const col = pool.filter(t => eff(t, G).c === c).sort((a, b) => eff(a, G).n - eff(b, G).n);
-    let run = [];
-    const flush = () => { if (run.length >= 3) { groups.push(run); pool = pool.filter(t => !run.includes(t)); } run = []; };
-    for (const t of col) {
-      const n = eff(t, G).n;
-      if (run.length && n === eff(run[run.length - 1], G).n) continue;      // aynı sayının ikincisi
-      if (run.length && n !== eff(run[run.length - 1], G).n + 1) flush();
-      run.push(t);
+// En yüksek açma değerini veren per kombinasyonu (okeyleri boşluklara koyar)
+function autoSeri(tiles, G, limit = 150000) {
+  const wilds = tiles.filter(t => isWild(t, G)), W = wilds.length;
+  const nor = tiles.filter(t => !isWild(t, G));
+  const pool = Array.from({ length: 52 }, () => []);
+  for (const t of nor) { const e = eff(t, G); pool[e.c * 13 + e.n - 1].push(t); }
+  const cnt = pool.map(p => p.length);
+  const pats = [];        // {cells:[...], w, value}
+  for (let c = 0; c < 4; c++) for (let lo = 1; lo <= 11; lo++) for (let hi = lo + 2; hi <= 13; hi++) {
+    const cells = []; let w = 0;
+    for (let n = lo; n <= hi; n++) { const k = c * 13 + n - 1; if (cnt[k]) cells.push(k); else w++; }
+    if (w <= W && cells.length >= 1) pats.push({ cells, w, value: (lo + hi) * (hi - lo + 1) / 2 });
+  }
+  for (let n = 1; n <= 13; n++) {
+    const P = [0, 1, 2, 3].filter(c => cnt[c * 13 + n - 1]);
+    for (let m = 1; m < 16; m++) {
+      const cs = P.filter((_, i) => m >> i & 1); if (cs.length !== m.toString(2).replace(/0/g, '').length) continue;
+      for (let w = 0; w <= W; w++) { const L = cs.length + w; if (L >= 3 && L <= 4 && cs.length) pats.push({ cells: cs.map(c => c * 13 + n - 1), w, value: n * L }); }
     }
-    flush();
   }
-  for (let n = 13; n >= 1; n--) {
-    const same = []; const seen = new Set();
-    for (const t of pool) { const e = eff(t, G); if (e.n === n && !seen.has(e.c)) { seen.add(e.c); same.push(t); } }
-    if (same.length >= 3) { groups.push(same); pool = pool.filter(t => !same.includes(t)); }
+  const byCell = Array.from({ length: 52 }, () => []);
+  pats.forEach(p => byCell[p.cells[0]].push(p));          // her desen en küçük hücresinden tetiklenir
+  const val = k => k % 13 + 1;
+  let best = { v: -1, used: 0, pick: [] }, nodes = 0;
+  const cur = [];
+  function rem() { let r = 0; for (let k = 0; k < 52; k++) r += cnt[k] * val(k); return r; }
+  function dfs(start, v, wl, used) {
+    if (++nodes > limit) return;
+    let k = start; while (k < 52 && !cnt[k]) k++;
+    if (k === 52) { if (v > best.v || (v === best.v && used > best.used)) best = { v, used, pick: cur.slice() }; return; }
+    if (v + rem() + wl * 13 <= best.v) return;
+    for (const p of byCell[k]) {                          // bu hücreyle başlayan desenler
+      if (p.w > wl || p.cells.some(c => !cnt[c])) continue;
+      p.cells.forEach(c => cnt[c]--); cur.push(p);
+      dfs(k, v + p.value, wl - p.w, used + p.cells.length + p.w);
+      cur.pop(); p.cells.forEach(c => cnt[c]++);
+    }
+    cnt[k]--; dfs(k, v, wl, used); cnt[k]++;            // bu taşı per dışı bırak
   }
-  pool.sort((a, b) => eff(a, G).c - eff(b, G).c || eff(a, G).n - eff(b, G).n);
-  return { groups, rest: pool, wilds };
+  dfs(0, 0, W, 0);
+  const take = pool.map(p => p.slice()), wq = wilds.slice(), groups = [];
+  for (const p of best.pick) {
+    const g = p.cells.map(k => take[k].pop());
+    for (let i = 0; i < p.w; i++) g.push(wq.pop());
+    // seride okeyi boşluğuna yerleştir (ıstakada doğru sırada dursun)
+    const per = groupInfo(g, G).type === 'run' ? makePer(0, g, 'run', G) : null;
+    groups.push(per ? perOrder(per, G) : g);
+  }
+  const rest = take.flat().sort((a, b) => eff(a, G).c - eff(b, G).c || eff(a, G).n - eff(b, G).n);
+  return { groups, rest, wilds: wq, value: Math.max(0, best.v) };
 }
 function autoCift(tiles, G) {
   let pool = tiles.filter(t => !isWild(t, G)); const wilds = tiles.filter(t => isWild(t, G));
@@ -426,7 +509,10 @@ function autoCift(tiles, G) {
     if (a.c === b.c && a.n === b.n) { groups.push([pool[i], pool[i + 1]]); i++; }
   }
   const used = new Set(groups.flat());
-  return { groups, rest: pool.filter(t => !used.has(t)), wilds };
+  let rest = pool.filter(t => !used.has(t)).sort((a, b) => eff(b, G).n - eff(a, G).n);
+  const w2 = wilds.slice();
+  while (w2.length && rest.length) groups.push([rest.shift(), w2.pop()]);   // okeyle çift
+  return { groups, rest, wilds: w2 };
 }
 function layout(groups, rest, wilds) {
   const rack = Array(30).fill(null); let pos = 0;
@@ -441,7 +527,7 @@ function layout(groups, rest, wilds) {
   for (const t of tail) { while (pos < 30 && rack[pos] != null) pos++; if (pos < 30) rack[pos++] = t.id; else { const e = rack.indexOf(null); rack[e] = t.id; } }
   return rack;
 }
-if (typeof module !== 'undefined') module.exports = { makeDeck, groupInfo, canAppend, handPoints, newGame, newEl, nextEl, act, endEl, segments, autoSeri, autoCift, layout, isWild, eff, TEAM, LEFT, NEXT };
+if (typeof module !== 'undefined') module.exports = { makePer, appendTile, swappableWild, perOrder, makeDeck, groupInfo, canAppend, handPoints, newGame, newEl, nextEl, act, endEl, segments, autoSeri, autoCift, layout, isWild, eff, TEAM, LEFT, NEXT };
 //</engine>
 // ======================================================================
 
@@ -602,7 +688,7 @@ function botTick() {
     if (!G.opened[s] && a.groups.length) run({ type: 'open', mode: 'seri', groups: a.groups.map(g => g.map(t => t.id)) });
     if (!G.opened[s]) { const c = autoCift(G.hands[s], G); if (c.groups.length >= 5) run({ type: 'open', mode: 'cift', groups: c.groups.map(g => g.map(t => t.id)) }); }
     if (G.opened[s] === 'seri') { const b = autoSeri(G.hands[s], G).groups; if (b.length) run({ type: 'open', mode: 'seri', groups: b.map(g => g.map(t => t.id)) }); }
-    if (G.opened[s]) for (const t of G.hands[s].slice()) { const i = G.pers.findIndex(p => canAppend(p, t, G)); if (i >= 0 && G.hands[s].length > 1) run({ type: 'isle', tid: t.id, per: i }); }
+    if (G.opened[s]) for (const t of G.hands[s].slice()) { const i = G.pers.findIndex(p => swappableWild(p, t, G) || canAppend(p, t, G)); if (i >= 0 && G.hands[s].length > 1) run({ type: 'isle', tid: t.id, per: i }); }
     const rest = autoSeri(G.hands[s], G).rest.filter(t => !isWild(t, G));
     const safe = rest.filter(t => !G.pers.some(p => canAppend(p, t, G)));
     const pick = safe.sort((x, y) => eff(y, G).n - eff(x, G).n)[0] || rest[0] || G.hands[s].find(t => !isWild(t, G)) || G.hands[s][0];
@@ -691,7 +777,7 @@ function render() {
   $('#deck').textContent = V.deck; $('#deck').classList.toggle('can', myTurn && V.phase === 'draw');
   $('#gost').innerHTML = tileHTML(V.gosterge, 'sm');
   $('#turnMsg').innerHTML = V.elOver ? 'El bitti' : myTurn ? (V.phase === 'draw' ? '<b>Sıra sende:</b> desteden çek ya da soldan al' : '<b>Sıra sende:</b> aç / işle / at') : `${esc(V.seats[V.turn].name)} oynuyor…`;
-  $('#pers').innerHTML = V.pers.map((p, i) => `<div class="per ${isleMode ? 'target' : ''}" data-per="${i}"><span class="own">${esc(V.seats[p.owner].name)}</span>${p.tiles.map(t => tileHTML(t, 'sm')).join('')}</div>`).join('');
+  $('#pers').innerHTML = V.pers.map((p, i) => `<div class="per ${isleMode ? 'target' : ''}" data-per="${i}"><span class="own">${esc(V.seats[p.owner].name)}</span>${perOrder(p, Gv()).map(t => tileHTML(t, 'sm')).join('')}</div>`).join('');
   // ben
   const myPile = V.piles[V.me];
   $('#myInfo').innerHTML = `<b>${esc(V.seats[V.me].name)}</b><span class="badge ${V.opened[V.me] ? 'ok' : ''}">${V.opened[V.me] ? 'açtın' : 'açmadın'}</span>${tileHTML(myPile.top, 'sm')}<span>${V.pen[V.me] ? 'ceza ' + V.pen[V.me] : ''}</span>`;
@@ -799,9 +885,20 @@ $('#rack').addEventListener('click', e => {
   const i = +slot.dataset.slot, id = rack[i];
   if (sel == null) { if (id != null) sel = id; }
   else if (id === sel) sel = null;
-  else { const j = rack.indexOf(sel); rack[j] = id; rack[i] = sel; sel = null; saveRack(); }
+  else { insertAt(i); sel = null; saveRack(); }
   render();
 });
+function insertAt(i) {
+  const j = rack.indexOf(sel), id = rack[i];
+  if (id == null) { rack[j] = null; rack[i] = sel; return; }
+  rack[j] = null;
+  const [a, b] = i < 15 ? [0, 15] : [15, 30];
+  let k = i; while (k < b && rack[k] != null) k++;
+  if (k < b) { for (let m = k; m > i; m--) rack[m] = rack[m - 1]; rack[i] = sel; return; }   // sağa kaydır
+  k = i; while (k >= a && rack[k] != null) k--;
+  if (k >= a) { for (let m = k; m < i; m++) rack[m] = rack[m + 1]; rack[i] = sel; return; }  // sola kaydır
+  rack[j] = id; rack[i] = sel;                                                                // sıra dolu: yer değiştir
+}
 $('#deck').onclick = () => send({ t: 'act', a: { type: 'draw' } });
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-pile]');

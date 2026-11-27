@@ -12,9 +12,11 @@ Dört arkadaşın kendi telefonundan oynadığı eşli 101 okey. Kurulum yok, he
 5. Kimse yoksa **🤖 Botlarla dene** ile tek başına masaya otur; diğer üç koltukta botlar oynar.
 
 ## Istaka
-- Taşa dokun → seçilir. Boş göze ya da başka taşa dokun → yer değiştirir.
+- Taşa dokun → seçilir. Boş göze dokun → oraya gider. Başka bir taşa dokun → araya girer, diğerleri kayar.
+- **Seri diz** en yüksek açma değerini verecek şekilde dizer; okeyi boşluğa yerleştirir.
 - Boşlukla ayrılmış taşlar bir per sayılır. **Aç · 96** düğmesi dizdiğin perlerin toplamını canlı gösterir.
 - **İşle:** taşı seç → İşle → masadaki pere dokun.
+- **Yerdeki okeyi almak:** okeyin yerine geçtiği taşı seç → İşle → o pere dokun. Okey eline gelir; per rakibinse rakibe 101 yazılır.
 - **At:** taşı seç → At.
 - Desteden çekmek için desteye, soldakinin taşını almak için onun attığı taşa dokun.
 
@@ -23,13 +25,12 @@ Dört arkadaşın kendi telefonundan oynadığı eşli 101 okey. Kurulum yok, he
 - Normal bitiş: biten ekip −100, karşı eller sayılır, açmayan 200.
 - Okeyle bitiş: karşı eller ×2, çift açan ×4, açmayan 400.
 - Elden bitme 800 / okeyle 1600 (masada kimse açmamışsa, bir kez).
-- 101 ceza: oyun içinde okey atmak, işlek taş atmak, yandan alıp açamamak (önce taş geri gider, desteden çekilir; yine açamazsa 101).
+- 101 ceza: oyun içinde okey atmak, işlek taş atmak, yerdeki okeyi rakibe kaptırmak, yandan alıp açamamak (önce taş geri gider, desteden çekilir; yine açamazsa 101).
 - Okey elde kalırsa: eldekiler + 101 (101 katlanmaz).
 - Deste biterse herkes elini sayar, açamayan 200.
 - Tur 7 el; eşitlikte ek el. 5 tur alan maçı alır.
 
 ## Henüz olmayanlar
-- Masadaki okeyi gerçek taşıyla değiştirip almak (ve rakibin bunu yapınca 101 cezası).
 - 12-13-1 seri geçişi.
 
 Bağlantı ücretsiz PeerJS sunucusuyla telefonlar arasında doğrudan kurulur. Oyunun durumu masayı kuranın telefonunda tutulur; o çıkarsa aynı kodla **Masa kur**'a basıp kaldığı yerden devam eder.
