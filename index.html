@@ -264,9 +264,9 @@ function perOrder(per, G) {
 }
 // eldeki taşların ceza değeri
 function handPoints(tiles, G) {
-  let s = 0, okey = false;
-  for (const t of tiles) { if (isWild(t, G)) okey = true; else s += eff(t, G).n; }
-  return { sum: s, okey };
+  let s = 0, okey = 0;
+  for (const t of tiles) { if (isWild(t, G)) okey++; else s += eff(t, G).n; }
+  return { sum: s, okey };   // okey = eldeki okey sayısı (0, 1, 2)
 }
 
 function newEl(G, rnd = Math.random) {
@@ -400,7 +400,7 @@ function endEl(G, fin, okeyFinish) {
     for (let s = 0; s < 4; s++) {
       const hp = handPoints(G.hands[s], G);
       if (!G.opened[s]) { pts[s] = 200; why[s] = 'açmadı'; }
-      else { pts[s] = (hp.sum + (hp.okey ? 101 : 0)) * (G.opened[s] === 'cift' ? 2 : 1); why[s] = G.opened[s] === 'cift' ? 'çift ×2' : 'el'; }
+      else { pts[s] = hp.sum * (G.opened[s] === 'cift' ? 2 : 1) + 101 * hp.okey; why[s] = G.opened[s] === 'cift' ? 'çift ×2' : 'el'; }
     }
   } else {
     const ft = TEAM(fin);
@@ -411,11 +411,11 @@ function endEl(G, fin, okeyFinish) {
     } else {
       for (const s of [(fin + 1) % 4, (fin + 3) % 4]) {
         const hp = handPoints(G.hands[s], G);
-        const okeyPen = hp.okey ? 101 : 0;    // okey elde kaldı: 101 katlanmaz
+        const okeyPen = 101 * hp.okey;        // açan oyuncunun elinde kalan her okey 101, katlanmaz
         if (!G.opened[s]) { pts[s] = okeyFinish ? 400 : 200; why[s] = 'açmadı'; }
         else if (G.opened[s] === 'cift') { pts[s] = hp.sum * (okeyFinish ? 4 : 2) + okeyPen; why[s] = okeyFinish ? 'çift ×4' : 'çift ×2'; }
         else { pts[s] = hp.sum * (okeyFinish ? 2 : 1) + okeyPen; why[s] = okeyFinish ? 'el ×2' : 'el'; }
-        if (hp.okey) why[s] += ' +101 okey elde';
+        if (hp.okey && G.opened[s]) why[s] += ` +${101 * hp.okey} okey elde`;
       }
     }
   }

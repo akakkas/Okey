@@ -26,7 +26,7 @@ Dört arkadaşın kendi telefonundan oynadığı eşli 101 okey. Kurulum yok, he
 - Okeyle bitiş: karşı eller ×2, çift açan ×4, açmayan 400.
 - Elden bitme 800 / okeyle 1600 (masada kimse açmamışsa, bir kez).
 - 101 ceza: oyun içinde okey atmak, işlek taş atmak, yerdeki okeyi rakibe kaptırmak, yandan alıp açamamak (önce taş geri gider, desteden çekilir; yine açamazsa 101).
-- Okey elde kalırsa: eldekiler + 101 (101 katlanmaz).
+- Açan oyuncunun elinde okey kalırsa okey başına 101 (bir okey 101, iki okey 202); bu ceza katlanmaz. Açmayan zaten 200/400 yer.
 - Deste biterse herkes elini sayar, açamayan 200.
 - Tur 7 el; eşitlikte ek el. 5 tur alan maçı alır.
 
