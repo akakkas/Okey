@@ -19,6 +19,7 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
 - Boşlukla ayrılmış taşlar bir per sayılır. **Aç · 96** düğmesi dizdiğin perlerin toplamını canlı gösterir.
 - **İşle:** taşı seç → İşle → masadaki pere dokun.
 - **Yerdeki okeyi almak:** okeyin yerine geçtiği taşı seç → İşle → o pere dokun. Okey eline gelir; per rakibinse rakibe 101 yazılır.
+  - Çiftte (ör. mavi 9-okey) okeyi almak için ikizini, yani mavi 9'u işle.
   - Kütte (ör. 13-13-okey) okey ancak 4 renk tamamlanınca alınır: tek 13 işlersen sadece işlenir. Eksik iki 13 de elindeyse birine dokunman yeter, ikisi birden işlenir ve okey eline gelir.
 - **At:** taşı seç → At.
 - Desteden çekmek için desteye, soldakinin taşını almak için onun attığı taşa dokun.

@@ -61,6 +61,9 @@ input{font:inherit;padding:10px;border-radius:10px;border:0;width:100%}
 .tile.c0{color:#d39a00}.tile.c1{color:#1d5fd1}.tile.c2{color:#1b1b1b}.tile.c3{color:#cf2b2b}.tile.c4{color:#7a4fbf}
 .tile .ok{position:absolute;bottom:1px;font-size:8px;color:#2e7d4f}
 .tile.sm .ok{font-size:5px;bottom:0}
+.tile.wild{font-size:11px;letter-spacing:-.4px;background:#fff6c9}
+.tile.sm.wild{font-size:6.5px}
+.per .tile.sm.wild{font-size:calc(var(--pw)*.29)}
 .tile.sel{transform:translateY(-6px);box-shadow:0 0 0 3px #f5c542}
 .pile{display:flex;flex-direction:column;align-items:center;gap:2px}
 .pile.can .tile{box-shadow:0 0 0 3px #f5c542}
@@ -231,6 +234,8 @@ function makePer(owner, tiles, type, G) {
     wl.forEach((w, i) => per.rep[w.id] = { c: nor[0].c, n: free[i] });
   } else if (type === 'set') {
     per.n = nor[0].n; wl.forEach(w => per.rep[w.id] = { c: null, n: per.n });
+  } else if (type === 'pair' && nor.length === 1) {
+    wl.forEach(w => per.rep[w.id] = { c: nor[0].c, n: nor[0].n });   // okey, yanındaki taşın ikizi yerine
   }
   return per;
 }
@@ -255,11 +260,11 @@ function appendTile(per, tile, G) {
 }
 // Elindeki taş, perdeki okeyin yerine geçiyorsa o okeyi döndür
 function swappableWild(per, tile, G) {
-  if (per.type === 'pair' || isWild(tile, G)) return null;
+  if (isWild(tile, G)) return null;
   const e = eff(tile, G);
   return per.tiles.find(w => {
     const r = per.rep[w.id]; if (!r) return false;
-    if (per.type === 'run') return r.c === e.c && r.n === e.n;
+    if (per.type === 'run' || per.type === 'pair') return r.c === e.c && r.n === e.n;
     const cs = setColors(per, G);          // kütte okey ancak 4 renk tamamlanınca alınır
     return cs.length === 3 && e.n === per.n && !cs.includes(e.c);
   }) || null;
@@ -762,7 +767,8 @@ const Gv = () => ({ okC: V.okC, okN: V.okN });
 function tileHTML(t, cls = '') {
   if (!t) return '<div class="empty"></div>';
   const wild = V && t.c === V.okC && t.n === V.okN;
-  return `<div class="tile c${t.c} ${cls}" data-id="${t.id}">${t.c === 4 ? '★' : t.n}${wild ? '<span class="ok">OKEY</span>' : ''}</div>`;
+  if (wild) return `<div class="tile wild c${t.c} ${cls}" data-id="${t.id}">OKEY</div>`;
+  return `<div class="tile c${t.c} ${cls}" data-id="${t.id}">${t.c === 4 ? '★' : t.n}</div>`;
 }
 function showLobbyOrGame() {
   $('#start').classList.add('hidden');
