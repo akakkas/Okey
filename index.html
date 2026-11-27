@@ -328,7 +328,7 @@ function act(G, s, a) {
       if (G.phase !== 'draw') return { err: 'Zaten taş aldın' };
       const p = G.piles[LEFT(s)]; if (!p.length) return { err: 'Yanda taş yok' };
       const t = p.pop(); hand.push(t); G.phase = 'play'; G.openedAtStart = !!G.opened[s];
-      if (!G.opened[s]) G.side = { tile: t, from: LEFT(s) };
+      G.side = { tile: t, from: LEFT(s) };
       return { ok: true };
     }
     case 'open': {   // a.groups = [[id,...],...], a.mode = 'seri'|'cift'
@@ -387,12 +387,15 @@ function act(G, s, a) {
       appendTile(per, hand[i], G); hand.splice(i, 1);
       return { ok: true };
     }
-    case 'cantOpen': {   // yandan aldı, açamıyor: taş geri, desteden çek, bir şans daha
+    case 'cantOpen':     // eski ad
+    case 'putBack': {    // yandan aldığını geri bırak, desteden çek
       if (!G.side) return { err: 'Yandan almadın' };
-      const i = findTile(G, s, G.side.tile.id); if (i >= 0) hand.splice(i, 1);
+      const i = findTile(G, s, G.side.tile.id); if (i < 0) return { err: 'O taşı kullandın, geri bırakamazsın' };
+      hand.splice(i, 1);
       G.piles[G.side.from].push(G.side.tile); G.side = null;
       if (!G.deck.length) { endEl(G, null, false); return { ok: true, deckEnd: true }; }
-      hand.push(G.deck.pop()); G.secondChance = true;
+      hand.push(G.deck.pop());
+      if (!G.opened[s]) G.secondChance = true;      // açmamışsa: yine açamazsa 101
       return { ok: true };
     }
     case 'discard': {
@@ -449,7 +452,7 @@ function endEl(G, fin, okeyFinish) {
   for (let s = 0; s < 4; s++) { pts[s] += G.pen[s]; team[TEAM(s)] += pts[s]; }
   G.turScore[0] += team[0]; G.turScore[1] += team[1];
   G.elOver = { fin, okeyFinish, elden, pts, why, team, hands: G.hands.map(h => h.slice()), pen: G.pen.slice() };
-  G.log.push({ elNo: G.elNo, team });
+  G.log.push({ elNo: G.elNo, team, pts: pts.slice(), fin, okeyFinish });
   // tur kontrolü
   if (G.elNo >= 7 && G.turScore[0] !== G.turScore[1]) {
     const w = G.turScore[0] < G.turScore[1] ? 0 : 1;
@@ -458,7 +461,10 @@ function endEl(G, fin, okeyFinish) {
   }
 }
 function nextEl(G, rnd = Math.random) {
-  if (G.elOver && G.elOver.turWinner !== undefined) { G.elNo = 1; G.turScore = [0, 0]; G.log = []; }
+  if (G.elOver && G.elOver.turWinner !== undefined) {
+    (G.turHist = G.turHist || []).push({ score: G.elOver.turScore, winner: G.elOver.turWinner, log: G.log });
+    G.elNo = 1; G.turScore = [0, 0]; G.log = [];
+  }
   else G.elNo++;
   G.dealer = NEXT(G.dealer);
   return newEl(G, rnd);
@@ -682,7 +688,7 @@ function viewFor(seat, asYanci) {
     piles: G.piles.map(p => ({ top: p[p.length - 1] || null, n: p.length })),
     pers: G.pers, opened: G.opened, turn: G.turn, phase: G.phase, side: G.turn === seat ? G.side : null,
     secondChance: G.turn === seat && G.secondChance, pen: G.pen,
-    elNo: G.elNo, turScore: G.turScore, turWins: G.turWins, log: G.log, dealer: G.dealer,
+    elNo: G.elNo, turScore: G.turScore, turWins: G.turWins, log: G.log, turHist: G.turHist || [], dealer: G.dealer,
     elOver: reveal ? G.elOver : null, matchOver: G.matchOver,
     offline: H.seats.map(x => x && !x.online && x.offAt ? Date.now() - x.offAt : 0)
   });
@@ -824,6 +830,7 @@ function render() {
   $('#acts').classList.toggle('hidden', !!V.yanci);
   if (V.elOver) renderElOver(); else if ($('#sheet').dataset.k === 'el') closeSheet();
   if (V.secondChance && !V.opened[V.me]) $('#turnMsg').innerHTML += '<br><span style="color:#ffb4a6">Son şans: açamazsan 101</span>';
+  if (myTurn && V.side && V.hand.some(t => t.id === V.side.tile.id)) $('#turnMsg').innerHTML += `<br><button style="padding:4px 6px;font-size:11px;margin-top:4px" onclick="send({t:'act',a:{type:'putBack'}})">↩ Yandan aldığımı bırak</button>`;
 }
 function renderLobby() {
   $('#lbCode').textContent = V.code;
@@ -893,18 +900,30 @@ function lafSheet() {
   document.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => { send({ t: 'watch', seat: +b.dataset.watch }); closeSheet(); });
 }
 $('#btnLaf').onclick = lafSheet;
+function cetele(log, t) {
+  const order = [V.me, (V.me + 2) % 4, (V.me + 1) % 4, (V.me + 3) % 4];      // ben, eşim | sağ, sol
+  const nm = s => esc(V.seats[s].name);
+  const head = `<tr><th>El</th>${order.map((s, i) => `<th${i === 2 ? ' style="border-left:2px solid #fff4"' : ''}>${nm(s)}</th>`).join('')}<th>Biz</th><th>Onlar</th></tr>`;
+  const cell = (l, s, i) => `<td${i === 2 ? ' style="border-left:2px solid #fff4"' : ''}>${l.fin === s ? (l.okeyFinish ? '🏁OKEY' : '🏁') : (l.pts ? l.pts[s] : '')}</td>`;
+  const rows = log.map(l => `<tr><td>${l.elNo}</td>${order.map((s, i) => cell(l, s, i)).join('')}<td><b>${l.team[t]}</b></td><td><b>${l.team[1 - t]}</b></td></tr>`).join('');
+  const sum = s => log.reduce((a, l) => a + (l.pts ? l.pts[s] : 0), 0);
+  const tot = `<tr><th>Toplam</th>${order.map((s, i) => `<th${i === 2 ? ' style="border-left:2px solid #fff4"' : ''}>${sum(s)}</th>`).join('')}<th>${log.reduce((a, l) => a + l.team[t], 0)}</th><th>${log.reduce((a, l) => a + l.team[1 - t], 0)}</th></tr>`;
+  return `<table>${head}${rows}${tot}</table>`;
+}
 $('#btnSkor').onclick = () => {
   if (!V || !V.log) return;
   const t = V.me % 2;
-  openSheet('skor', `<h3 style="margin:0">Skor kâğıdı · Tur ${V.turWins[t]}–${V.turWins[1 - t]}</h3>
-  <table><tr><th>El</th><th>Biz</th><th>Onlar</th></tr>${V.log.map(l => `<tr><td>${l.elNo}</td><td>${l.team[t]}</td><td>${l.team[1 - t]}</td></tr>`).join('')}
-  <tr><th>Toplam</th><th>${V.turScore[t]}</th><th>${V.turScore[1 - t]}</th></tr></table>
+  const eski = (V.turHist || []).map((h, i) => `<details><summary>${i + 1}. tur · ${h.winner === t ? 'BİZ aldık' : 'ONLAR aldı'} (${h.score[t]} – ${h.score[1 - t]})</summary>${cetele(h.log, t)}</details>`).reverse().join('');
+  openSheet('skor', `<h3 style="margin:0">Çetele · Tur ${V.turWins[t]}–${V.turWins[1 - t]} · şu anki tur (el ${V.elNo}/7)</h3>
+  ${V.log.length ? cetele(V.log, t) : '<p>Bu turda henüz el bitmedi.</p>'}
+  <small>🏁 = eli bitiren (biten ekibe −100). Puanlara cezalar dahil.</small>
+  ${eski ? '<h4 style="margin:6px 0 0">Önceki turlar</h4>' + eski : ''}
   ${me.host && V.offline.some(x => x >= 120000) ? '<button class="red" onclick="send({t:\'act\',a:{type:\'redeal\'}});closeSheet()">Kopan oyuncu dönmedi: eli yeniden dağıt</button>' : ''}
   <button class="alt" onclick="closeSheet()">Kapat</button>`);
 };
 function askCantOpen() {
-  openSheet('ac', `<h3 style="margin:0">Yandan aldın, açman lazım</h3><p>Perlerini dizip <b>Aç</b>'a bas. Açamıyorsan taş geri gider, desteden çekersin. Yine açamazsan 101 yersin.</p>
-  <div class="row"><button class="alt" onclick="closeSheet()">Tekrar dizeyim</button><button class="red" onclick="send({t:'act',a:{type:'cantOpen'}});closeSheet()">Açamıyorum</button></div>`);
+  openSheet('ac', `<h3 style="margin:0">Yandan aldın, açman lazım</h3><p>Perlerini dizip <b>Aç</b>'a bas. Açamıyorsan taşı bırak, desteden çekersin. Yine açamazsan 101 yersin.</p>
+  <div class="row"><button class="alt" onclick="closeSheet()">Tekrar dizeyim</button><button class="red" onclick="send({t:'act',a:{type:'putBack'}});closeSheet()">Açamıyorum, taşı bırak</button></div>`);
 }
 
 // ---------------------------------------------------------------- DOKUNMA

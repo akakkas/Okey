@@ -23,6 +23,8 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
   - Kütte (ör. 13-13-okey) okey ancak 4 renk tamamlanınca alınır: tek 13 işlersen sadece işlenir. Eksik iki 13 de elindeyse birine dokunman yeter, ikisi birden işlenir ve okey eline gelir.
 - **At:** taşı seç → At.
 - Desteden çekmek için desteye, soldakinin taşını almak için onun attığı taşa dokun.
+- Yandan aldığın taşı kullanmadıysan **↩ Yandan aldığımı bırak** ile geri bırakıp desteden çekersin (açmamışsan bu son şansın: yine açamazsan 101).
+- **📋 Çetele:** bu turun her elinde kimin kaç yediği, bitiren 🏁; önceki turlar altta.
 
 ## Masa kuralları (kodda olanlar)
 - Açma 101 ya da 5 çift. Çift açanın eli ×2.
