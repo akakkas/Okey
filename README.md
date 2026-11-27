@@ -34,7 +34,8 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
 - Elden bitme 800 / okeyle 1600 (masada kimse açmamışsa, bir kez).
 - 101 ceza: oyun içinde okey atmak, işlek taş atmak, yerdeki okeyi rakibe kaptırmak, yandan alıp açamamak (önce taş geri gider, desteden çekilir; yine açamazsa 101).
 - Açan oyuncunun elinde okey kalırsa okey başına 101 (bir okey 101, iki okey 202); bu ceza katlanmaz. Açmayan zaten 200/400 yer.
-- Deste biterse herkes elini sayar, açamayan 200.
+- Deste biterse: son taşı çeken bitiremezse taşını atar ve el kapanır; bu son atış işlek olsa da 101 yazılmaz. Herkes elini sayar, açamayan 200.
+- **El yenilenir** (puan yazılmaz, aynı el, aynı dağıtan): dört oyuncu da çift açarsa ya da deste bittiğinde kimse açmamışsa.
 - Tur 7 el; eşitlikte ek el. 5 tur alan maçı alır.
 
 ## Henüz olmayanlar

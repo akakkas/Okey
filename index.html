@@ -320,7 +320,7 @@ function act(G, s, a) {
   switch (a.type) {
     case 'draw': {
       if (G.phase !== 'draw') return { err: 'Zaten taş aldın' };
-      if (!G.deck.length) { endEl(G, null, false); return { ok: true, deckEnd: true }; }
+      if (!G.deck.length) return deckEnd(G);
       hand.push(G.deck.pop()); G.phase = 'play'; G.openedAtStart = !!G.opened[s];
       return { ok: true };
     }
@@ -353,6 +353,7 @@ function act(G, s, a) {
       takeOut(G, s, a.groups.flat());
       tiles.forEach((ts, i) => G.pers.push(makePer(s, ts, infos[i].type, G)));
       if (!G.opened[s]) G.opened[s] = a.mode === 'cift' ? 'cift' : 'seri';
+      if (G.opened.every(o => o === 'cift')) { renewEl(G, 'Dört oyuncu da çift açtı'); return { ok: true, renewed: true }; }
       G.side = null; G.secondChance = false;
       return { ok: true };
     }
@@ -393,7 +394,7 @@ function act(G, s, a) {
       const i = findTile(G, s, G.side.tile.id); if (i < 0) return { err: 'O taşı kullandın, geri bırakamazsın' };
       hand.splice(i, 1);
       G.piles[G.side.from].push(G.side.tile); G.side = null;
-      if (!G.deck.length) { endEl(G, null, false); return { ok: true, deckEnd: true }; }
+      if (!G.deck.length) return deckEnd(G);
       hand.push(G.deck.pop());
       if (!G.opened[s]) G.secondChance = true;      // açmamışsa: yine açamazsa 101
       return { ok: true };
@@ -410,16 +411,28 @@ function act(G, s, a) {
       if (G.secondChance && !G.opened[s]) penalty(G, s, 'yandan alıp açamadı');
       G.secondChance = false;
       hand.splice(i, 1);
+      const sonTas = !G.deck.length;          // desteden son taşı çekti, bitemedi: bu atış işlek sayılmaz
       if (isWild(t, G)) penalty(G, s, 'okey attı');
-      else if (G.pers.some(p => canAppend(p, t, G))) penalty(G, s, 'işlek taş attı');
+      else if (!sonTas && G.pers.some(p => canAppend(p, t, G))) penalty(G, s, 'işlek taş attı');
       G.piles[s].push(t);
       G.turn = NEXT(s); G.phase = 'draw'; G.side = null;
+      if (sonTas) return deckEnd(G);
       return { ok: true };
     }
   }
   return { err: 'Bilinmeyen hamle' };
 }
 
+// Deste bitti: kimse açmadıysa el yenilenir, yoksa herkes elini sayar
+function deckEnd(G) {
+  if (G.opened.every(o => !o)) { renewEl(G, 'Kimse açamadı'); return { ok: true, renewed: true }; }
+  endEl(G, null, false); return { ok: true, deckEnd: true };
+}
+// El yenileme: puan yazılmaz, aynı el ve aynı dağıtan, cezalar silinir
+function renewEl(G, reason) {
+  G.renewNote = { reason, at: Date.now(), elNo: G.elNo };
+  newEl(G);
+}
 // El sonu puanı
 function endEl(G, fin, okeyFinish) {
   const pts = [0, 0, 0, 0], why = ['', '', '', ''];
@@ -560,7 +573,7 @@ function layout(groups, rest, wilds) {
   for (const t of tail) { while (pos < 30 && rack[pos] != null) pos++; if (pos < 30) rack[pos++] = t.id; else { const e = rack.indexOf(null); rack[e] = t.id; } }
   return rack;
 }
-if (typeof module !== 'undefined') module.exports = { makePer, appendTile, swappableWild, perOrder, makeDeck, groupInfo, canAppend, handPoints, newGame, newEl, nextEl, act, endEl, segments, autoSeri, autoCift, layout, isWild, eff, TEAM, LEFT, NEXT };
+if (typeof module !== 'undefined') module.exports = { deckEnd, renewEl, makePer, appendTile, swappableWild, perOrder, makeDeck, groupInfo, canAppend, handPoints, newGame, newEl, nextEl, act, endEl, segments, autoSeri, autoCift, layout, isWild, eff, TEAM, LEFT, NEXT };
 //</engine>
 // ======================================================================
 
@@ -689,7 +702,7 @@ function viewFor(seat, asYanci) {
     pers: G.pers, opened: G.opened, turn: G.turn, phase: G.phase, side: G.turn === seat ? G.side : null,
     secondChance: G.turn === seat && G.secondChance, pen: G.pen,
     elNo: G.elNo, turScore: G.turScore, turWins: G.turWins, log: G.log, turHist: G.turHist || [], dealer: G.dealer,
-    elOver: reveal ? G.elOver : null, matchOver: G.matchOver,
+    elOver: reveal ? G.elOver : null, matchOver: G.matchOver, renewNote: G.renewNote || null,
     offline: H.seats.map(x => x && !x.online && x.offAt ? Date.now() - x.offAt : 0)
   });
 }
@@ -765,6 +778,10 @@ function toast(html, laf) {
   const d = document.createElement('div'); d.className = 'msg' + (laf ? ' laf' : ''); d.innerHTML = html;
   $('#toast').appendChild(d); setTimeout(() => d.remove(), laf ? 4500 : 2600);
 }
+function stampText(big, small) {
+  const el = $('#stamp'); el.innerHTML = `<div style="font-size:40px">${esc(big)}<small>${esc(small)}</small></div>`;
+  el.classList.remove('hidden'); setTimeout(() => el.classList.add('hidden'), 2600);
+}
 function stamp(name, why) {
   const el = $('#stamp'); el.innerHTML = `<div>${esc(DAMGA())}<small>${esc(name)} · ${esc(why)}</small></div>`;
   el.classList.remove('hidden'); setTimeout(() => el.classList.add('hidden'), 2600);
@@ -786,6 +803,9 @@ function render() {
   if (!V) return;
   showLobbyOrGame();
   if (!V.started) return renderLobby();
+  const rAt = V.renewNote ? V.renewNote.at : null;
+  if (window._renewSeen === undefined) window._renewSeen = rAt;          // sayfa açılırken eskisini gösterme
+  else if (rAt && rAt !== window._renewSeen) { window._renewSeen = rAt; stampText('EL YENİLENDİ', V.renewNote.reason); }
   syncRack();
   const myTeam = V.me % 2;
   const tot = t => V.turScore[t];
