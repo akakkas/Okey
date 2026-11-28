@@ -70,7 +70,10 @@ input{font:inherit;padding:10px;border-radius:10px;border:0;width:100%}
 .empty{width:28px;height:40px;border-radius:5px;border:1px dashed #6c9a}
 /* ıstaka */
 #bottom{display:flex;gap:6px;align-items:stretch;padding:2px 4px}
-#rack{flex:1;background:#7b5530;border-radius:10px;padding:4px;display:grid;grid-template-columns:repeat(15,1fr);gap:2px;box-shadow:inset 0 -4px 0 #5a3d21}
+.tile.back{background:repeating-linear-gradient(45deg,#e9dfc4,#e9dfc4 3px,#d8c99e 3px,#d8c99e 6px)}
+#ghost{position:fixed;z-index:80;pointer-events:none;transform:translate(-50%,-60%) scale(1.15);opacity:.9}
+.slot.over{background:#ffffff30}
+#rack{touch-action:none;flex:1;background:#7b5530;border-radius:10px;padding:4px;display:grid;grid-template-columns:repeat(15,1fr);gap:2px;box-shadow:inset 0 -4px 0 #5a3d21}
 .slot{height:44px;display:flex;align-items:center;justify-content:center;border-radius:5px}
 .slot.drop{background:#ffffff18}
 .slot .tile{width:100%;max-width:34px;height:42px}
@@ -295,6 +298,7 @@ function newEl(G, rnd = Math.random) {
   G.side = null;            // yandan alınan taş {tile, from}
   G.secondChance = false;   // yandan alıp açamadı, desteden çekti: yine açamazsa 101
   G.openedAtStart = false;
+  G.turnsPlayed = [0, 0, 0, 0];   // dağıtan ilk turunda açamaz, bitemez
   G.elOver = null;
   return G;
 }
@@ -333,6 +337,7 @@ function act(G, s, a) {
     }
     case 'open': {   // a.groups = [[id,...],...], a.mode = 'seri'|'cift'
       if (G.phase !== 'play') return { err: 'Önce taş çek' };
+      if (s === G.dealer && !(G.turnsPlayed || [])[s]) return { err: 'Oyuna başlayan ilk turda açamaz, bir tur beklemeli' };
       if (!a.groups || !a.groups.length) return { err: 'Açılacak per yok' };
       const tiles = [];
       for (const g of a.groups) { const ts = g.map(id => hand.find(t => t.id === id)); if (ts.includes(undefined)) return { err: 'Taş elinde değil' }; tiles.push(ts); }
@@ -413,6 +418,7 @@ function act(G, s, a) {
       else if (!sonTas && G.pers.some(p => swappableWild(p, t, G))) penalty(G, s, 'okeyin yerine geçen taşı attı');
       else if (!sonTas && G.pers.some(p => canAppend(p, t, G))) penalty(G, s, 'işlek taş attı');
       G.piles[s].push(t);
+      if (G.turnsPlayed) G.turnsPlayed[s]++;
       G.turn = NEXT(s); G.phase = 'draw'; G.side = null;
       if (sonTas) return deckEnd(G);
       return { ok: true };
@@ -541,7 +547,7 @@ function autoSeri(tiles, G, limit = 150000) {
     const per = groupInfo(g, G).type === 'run' ? makePer(0, g, 'run', G) : null;
     groups.push(per ? perOrder(per, G) : g);
   }
-  const rest = take.flat().sort((a, b) => eff(a, G).c - eff(b, G).c || eff(a, G).n - eff(b, G).n);
+  const rest = take.flat().sort((a, b) => eff(a, G).n - eff(b, G).n || eff(a, G).c - eff(b, G).c);   // kalanlar rakama göre
   return { groups, rest, wilds: wq, value: Math.max(0, best.v) };
 }
 function autoCift(tiles, G) {
@@ -556,6 +562,7 @@ function autoCift(tiles, G) {
   let rest = pool.filter(t => !used.has(t)).sort((a, b) => eff(b, G).n - eff(a, G).n);
   const w2 = wilds.slice();
   while (w2.length && rest.length) groups.push([rest.shift(), w2.pop()]);   // okeyle çift
+  rest.sort((a, b) => eff(a, G).n - eff(b, G).n || eff(a, G).c - eff(b, G).c);
   return { groups, rest, wilds: w2 };
 }
 function layout(groups, rest, wilds) {
@@ -788,6 +795,7 @@ const Gv = () => ({ okC: V.okC, okN: V.okN });
 function tileHTML(t, cls = '') {
   if (!t) return '<div class="empty"></div>';
   const wild = V && t.c === V.okC && t.n === V.okN;
+  if (wild && (ters.has(t.id) || / tbl/.test(' ' + cls))) return `<div class="tile back ${cls}" data-id="${t.id}"></div>`;   // ters çevrilmiş okey
   if (wild) return `<div class="tile wild c${t.c} ${cls}" data-id="${t.id}">OKEY</div>`;
   return `<div class="tile c${t.c} ${cls}" data-id="${t.id}">${t.c === 4 ? '★' : t.n}</div>`;
 }
@@ -830,7 +838,7 @@ function render() {
   $('#deck').textContent = V.deck; $('#deck').classList.toggle('can', myTurn && V.phase === 'draw');
   $('#gost').innerHTML = tileHTML(V.gosterge, 'sm');
   $('#turnMsg').innerHTML = V.elOver ? 'El bitti' : myTurn ? (V.phase === 'draw' ? '<b>Sıra sende:</b> desteden çek ya da soldan al' : '<b>Sıra sende:</b> aç / işle / at') : `${esc(V.seats[V.turn].name)} oynuyor…`;
-  $('#pers').innerHTML = V.pers.map((p, i) => `<div class="per ${isleMode ? 'target' : ''}" data-per="${i}"><span class="own">${esc(V.seats[p.owner].name)}</span>${perOrder(p, Gv()).map(t => tileHTML(t, 'sm')).join('')}</div>`).join('');
+  $('#pers').innerHTML = V.pers.map((p, i) => `<div class="per ${isleMode ? 'target' : ''}" data-per="${i}"><span class="own">${esc(V.seats[p.owner].name)}</span>${perOrder(p, Gv()).map(t => tileHTML(t, 'sm tbl')).join('')}</div>`).join('');
   fitPers();
   // ben
   const myPile = V.piles[V.me];
@@ -863,19 +871,20 @@ function renderLobby() {
   $('#lbWait').textContent = me.host ? (full ? '' : 'Kodu WhatsApp\'tan at, 4 kişi oturunca dağıt.') : 'Masayı kuran dağıtacak…';
 }
 // ıstaka: yerel düzen, eldeki taşlarla eşitlenir
+let ters = new Set();
 function syncRack() {
   if (V.yanci) { rack = layoutPlain(V.hand); return; }
   const key = 'rack_' + me.code + '_' + me.name;
   const saved = LS.get(key, null);
-  if (saved && saved.el === V.elNo + '-' + V.dealer) rack = saved.rack;
+  if (saved && saved.el === V.elNo + '-' + V.dealer) { rack = saved.rack; ters = new Set(saved.ters || []); } else ters = new Set();
   const ids = new Set(V.hand.map(t => t.id));
   rack = rack.map(id => (id != null && ids.has(id) ? id : null));
   const have = new Set(rack.filter(x => x != null));
   for (const t of V.hand) if (!have.has(t.id)) { const e = rack.indexOf(null); if (e >= 0) rack[e] = t.id; }
-  LS.set(key, { el: V.elNo + '-' + V.dealer, rack });
+  LS.set(key, { el: V.elNo + '-' + V.dealer, rack, ters: [...ters] });
   if (sel != null && !ids.has(sel)) sel = null;
 }
-function saveRack() { LS.set('rack_' + me.code + '_' + me.name, { el: V.elNo + '-' + V.dealer, rack }); }
+function saveRack() { LS.set('rack_' + me.code + '_' + me.name, { el: V.elNo + '-' + V.dealer, rack, ters: [...ters] }); }
 function layoutPlain(hand) { const r = Array(30).fill(null); hand.forEach((t, i) => r[i] = t.id); return r; }
 function renderRack() {
   const byId = Object.fromEntries(V.hand.map(t => [t.id, t]));
@@ -945,15 +954,55 @@ function askCantOpen() {
 }
 
 // ---------------------------------------------------------------- DOKUNMA
-$('#rack').addEventListener('click', e => {
+let P = null, lastTap = { id: null, t: 0 };
+function slotAt(x, y) { const el = document.elementFromPoint(x, y); const sl = el && el.closest('#rack .slot'); return sl ? +sl.dataset.slot : null; }
+$('#rack').addEventListener('pointerdown', e => {
   if (!V || V.yanci) return;
   const slot = e.target.closest('.slot'); if (!slot) return;
   const i = +slot.dataset.slot, id = rack[i];
+  P = { i, id, x: e.clientX, y: e.clientY, drag: false, long: false, ghost: null };
+  const t = id != null && V.hand.find(h => h.id === id);
+  if (t && t.c === V.okC && t.n === V.okN) P.timer = setTimeout(() => {      // okeye uzun bas: ters çevir
+    if (!P || P.drag) return; P.long = true;
+    ters.has(id) ? ters.delete(id) : ters.add(id); saveRack(); render();
+    if (navigator.vibrate) navigator.vibrate(30);
+  }, 550);
+});
+window.addEventListener('pointermove', e => {
+  if (!P || P.id == null || P.long) return;
+  if (!P.drag && Math.hypot(e.clientX - P.x, e.clientY - P.y) > 8) {
+    P.drag = true; clearTimeout(P.timer);
+    const src = document.querySelector(`#rack .slot[data-slot="${P.i}"] .tile`);
+    if (src) { P.ghost = src.cloneNode(true); P.ghost.id = 'ghost'; P.ghost.style.width = src.offsetWidth + 'px'; P.ghost.style.height = src.offsetHeight + 'px'; document.body.appendChild(P.ghost); src.style.opacity = .3; }
+  }
+  if (P.drag && P.ghost) {
+    P.ghost.style.left = e.clientX + 'px'; P.ghost.style.top = e.clientY + 'px';
+    document.querySelectorAll('#rack .slot.over').forEach(x => x.classList.remove('over'));
+    const k = slotAt(e.clientX, e.clientY); if (k != null) document.querySelector(`#rack .slot[data-slot="${k}"]`).classList.add('over');
+  }
+});
+window.addEventListener('pointerup', e => {
+  if (!P) return;
+  const p = P; P = null; clearTimeout(p.timer);
+  if (p.ghost) p.ghost.remove();
+  if (p.long) return;
+  if (p.drag) {                                   // sürükle-bırak: araya gir
+    const k = slotAt(e.clientX, e.clientY);
+    if (k != null && k !== p.i) { sel = p.id; insertAt(k); saveRack(); }
+    sel = null; render(); return;
+  }
+  const now = Date.now();
+  if (p.id != null && lastTap.id === p.id && now - lastTap.t < 350) {   // çift dokun: at
+    lastTap = { id: null, t: 0 };
+    if (V.turn === V.me && V.phase === 'play' && !V.elOver) { send({ t: 'act', a: { type: 'discard', tid: p.id } }); sel = null; return; }
+  } else lastTap = { id: p.id, t: now };
+  const id = rack[p.i];                           // tek dokun: seç / seçiliyi buraya koy
   if (sel == null) { if (id != null) sel = id; }
   else if (id === sel) sel = null;
-  else { insertAt(i); sel = null; saveRack(); }
+  else { insertAt(p.i); sel = null; saveRack(); }
   render();
 });
+window.addEventListener('pointercancel', () => { if (P) { clearTimeout(P.timer); if (P.ghost) P.ghost.remove(); P = null; render(); } });
 function insertAt(i) {
   const j = rack.indexOf(sel), id = rack[i];
   if (id == null) { rack[j] = null; rack[i] = sel; return; }

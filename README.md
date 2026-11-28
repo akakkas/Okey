@@ -14,8 +14,10 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
 5. Kimse yoksa **🤖 Botlarla dene** ile tek başına masaya otur; diğer üç koltukta botlar oynar.
 
 ## Istaka
-- Taşa dokun → seçilir. Boş göze dokun → oraya gider. Başka bir taşa dokun → araya girer, diğerleri kayar.
-- **Seri diz** en yüksek açma değerini verecek şekilde dizer; okeyi boşluğa yerleştirir.
+- Taşı parmağınla **sürükle** → bıraktığın yere girer, diğerleri kayar (uzun basmaya gerek yok). Dokunup seçip başka göze dokunmak da çalışır.
+- Taşa **iki kez hızlı dokun** → taşı atar.
+- **Okeye uzun bas** → ters döner (yazı görünmez); tekrar uzun basınca düzelir. Ters okeyi atmak engellenmez. Masaya inen okey de ters görünür.
+- **Seri diz** en yüksek açma değerini verecek şekilde dizer; okeyi boşluğa yerleştirir. Pere girmeyen taşlar rakama göre sıralanır.
 - Boşlukla ayrılmış taşlar bir per sayılır. **Aç · 96** düğmesi dizdiğin perlerin toplamını canlı gösterir.
 - **İşle:** taşı seç → İşle → masadaki pere dokun.
 - **Yerdeki okeyi almak:** okeyin yerine geçtiği taşı seç → İşle → o pere dokun. Okey eline gelir; per rakibinse rakibe 101 yazılır.
@@ -27,6 +29,7 @@ Tarayıcı menüsünden **Ana ekrana ekle** dersen tam ekran, yatay, uygulama gi
 - **📋 Çetele:** bu turun her elinde kimin kaç yediği, bitiren 🏁; önceki turlar altta.
 
 ## Masa kuralları (kodda olanlar)
+- Oyuna başlayan (22 taşlı) ilk turunda açamaz ve bitemez; bir tur geçmesi gerekir.
 - Açma 101 ya da 5 çift. Çift açanın eli ×2.
 - Masada biri çiftten açtıysa, seriyle açmış olan da elindeki çiftleri yere indirebilir (**Çift aç**).
 - Normal bitiş: biten ekip −100, karşı eller sayılır, açmayan 200.
