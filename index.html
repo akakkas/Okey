@@ -296,6 +296,7 @@ function newEl(G, rnd = Math.random) {
   G.pen = [0, 0, 0, 0]; G.penLog = [];
   G.turn = G.dealer; G.phase = 'play';
   G.side = null;            // yandan alınan taş {tile, from}
+  G.alinan = [];            // bu elde yandan alınan taşlar {s, tile}
   G.secondChance = false;   // yandan alıp açamadı, desteden çekti: yine açamazsa 101
   G.openedAtStart = false;
   G.turnsPlayed = [0, 0, 0, 0];   // dağıtan ilk turunda açamaz, bitemez
@@ -333,6 +334,7 @@ function act(G, s, a) {
       const p = G.piles[LEFT(s)]; if (!p.length) return { err: 'Yanda taş yok' };
       const t = p.pop(); hand.push(t); G.phase = 'play'; G.openedAtStart = !!G.opened[s];
       G.side = { tile: t, from: LEFT(s) };
+      (G.alinan = G.alinan || []).push({ s, tile: t });   // herkesin gördüğü bilgi: kim yandan ne aldı
       return { ok: true };
     }
     case 'open': {   // a.groups = [[id,...],...], a.mode = 'seri'|'cift'
@@ -398,6 +400,7 @@ function act(G, s, a) {
       if (!G.side) return { err: 'Yandan almadın' };
       const i = findTile(G, s, G.side.tile.id); if (i < 0) return { err: 'O taşı kullandın, geri bırakamazsın' };
       hand.splice(i, 1);
+      if (G.alinan) { const k = G.alinan.findIndex(x => x.tile.id === G.side.tile.id); if (k >= 0) G.alinan.splice(k, 1); }
       G.piles[G.side.from].push(G.side.tile); G.side = null;
       if (!G.deck.length) return deckEnd(G);
       hand.push(G.deck.pop());                       // ceza yok: Aç düğmesi 101'i zaten gösteriyor
@@ -580,6 +583,273 @@ function layout(groups, rest, wilds) {
 }
 if (typeof module !== 'undefined') module.exports = { deckEnd, renewEl, makePer, appendTile, swappableWild, perOrder, makeDeck, groupInfo, canAppend, handPoints, newGame, newEl, nextEl, act, endEl, segments, autoSeri, autoCift, layout, isWild, eff, TEAM, LEFT, NEXT };
 //</engine>
+//<bot>  — bot karar motoru (DOM'suz). Yalnız masada herkesin gördüğünü kullanır:
+// kendi eli, yere atılan ve yandan alınan taşlar, yerdeki perler, gösterge, destede kalan, el sayıları.
+const BOT_P = {
+  lim: 150000,         // autoSeri arama sınırı (hız)
+  eldenL: 6,           // kimse açmamışken elde en fazla bu kadar artık taş varsa açmayı ertele, elden bitmeyi kovala
+  eldenDeck: 3,        // ... ama deste bu kadar taşın altına inince bekleme
+  waitL: 99,           // (deneme) kimse açmamışken artık taş bundan fazlaysa açmayı ertele
+  waitDeck: 10,
+  closeHand: 5,        // açmış rakibin elinde bu kadar ya da daha az taş varsa "bitmeye yakın" say
+  ciftMin: 5,
+  ciftLeft: 7,         // çiftle açınca elde kalan artık taş (×2 yazılır) en fazla bu kadarsa aç
+  ciftDeck: 6,         // deste bunun altına inince çifte razı ol
+  okeySlack: 2,        // okeysiz açış en iyisinden en fazla bu kadar fazla taş bırakıyorsa okeyi elde tut
+  wDanger: 2.2, wKeep: 1, wVal: 1.2, wPot: 1, potK: 0.35, usePot: true,
+};
+const bKey = e => e.c * 13 + e.n - 1;
+const bGrouped = r => r.groups.reduce((a, g) => a + g.length, 0);
+function bSeen(G, s) {
+  const seen = new Array(52).fill(0);
+  const add = t => { if (!isWild(t, G)) seen[bKey(eff(t, G))]++; };
+  G.hands[s].forEach(add); G.piles.forEach(p => p.forEach(add)); G.pers.forEach(p => p.tiles.forEach(add));
+  seen[bKey(G.gosterge)]++;
+  return k => (k < 0 ? 0 : Math.max(0, 2 - seen[k]));
+}
+const bRivals = s => [NEXT(s), LEFT(s)];
+function bRivalClose(G, s, P) { return bRivals(s).some(r => G.opened[r] && G.hands[r].length <= P.closeHand); }
+const bCanOpenNow = (G, s) => !(s === G.dealer && !(G.turnsPlayed || [])[s]);
+
+// Açış adayları: seri (0..W okeyle) ve çift. left = açınca elde kalan taş
+function bOpenCands(G, hand, P) {
+  const W = hand.filter(t => isWild(t, G)), N = hand.filter(t => !isWild(t, G)), out = [];
+  for (let k = 0; k <= W.length; k++) {
+    const r = autoSeri(N.concat(W.slice(0, k)), G, P.lim);
+    if (r.value < 101) continue;
+    let groups = r.groups, left = hand.length - bGrouped(r);
+    if (left === 0) {                       // her şey per oldu: atacak bir taş ayır
+      groups = null;
+      outer: for (let gi = 0; gi < r.groups.length; gi++) if (r.groups[gi].length >= 4) for (let ti = 0; ti < r.groups[gi].length; ti++) {
+        const g = r.groups[gi].filter((_, j) => j !== ti), inf = groupInfo(g, G);
+        if (!inf.ok || inf.type === 'pair') continue;
+        const ng = r.groups.map((x, j) => (j === gi ? g : x));
+        if (ng.reduce((a, x) => a + groupInfo(x, G).value, 0) >= 101) { groups = ng; break outer; }
+      }
+      if (!groups) continue; left = 1;
+    }
+    const ids = new Set(groups.flat().map(t => t.id));
+    out.push({ mode: 'seri', groups, left, k, rest: hand.filter(t => !ids.has(t.id)) });
+  }
+  for (let k = 0; k <= W.length; k++) {
+    const c = autoCift(N.concat(W.slice(0, k)), G);
+    let groups = c.groups;
+    if (groups.length < P.ciftMin) continue;
+    if (bGrouped(c) >= hand.length) groups = groups.slice(0, -1);
+    if (groups.length < P.ciftMin) continue;
+    const ids = new Set(groups.flat().map(t => t.id));
+    out.push({ mode: 'cift', groups, left: hand.length - ids.size, k, rest: hand.filter(t => !ids.has(t.id)) });
+  }
+  return out;
+}
+// Açmamış bot için karar: açılacak plan ya da null (bekle)
+function bOpenDecision(G, s, hand, P) {
+  if (!bCanOpenNow(G, s)) return null;
+  const cands = bOpenCands(G, hand, P);
+  if (!cands.length) return null;
+  // 1) bu tur bitebiliyorsa bit (kimse açmadıysa elden 800, son taş okeyse 1600)
+  const fin = cands.filter(c => c.left === 1);
+  if (fin.length) {
+    fin.sort((a, b) => (isWild(b.rest[0], G) - isWild(a.rest[0], G)) || (a.mode === 'seri' ? -1 : 1));
+    return fin[0];
+  }
+  const noOne = G.opened.every(o => !o), rivalClose = bRivalClose(G, s, P), deck = G.deck.length;
+  const seri = cands.filter(c => c.mode === 'seri');
+  if (seri.length) {
+    const minL = Math.min(...seri.map(c => c.left));
+    const pick = seri.find(c => c.k === 0 && c.left <= minL + P.okeySlack) || seri.find(c => c.left === minL);
+    if (noOne && !rivalClose && deck > P.eldenDeck && pick.left <= P.eldenL) return null;   // elden kovala
+    if (noOne && !rivalClose && deck > P.waitDeck && pick.left > P.waitL) return null;
+    return pick;
+  }
+  const cift = cands.filter(c => c.mode === 'cift').sort((a, b) => a.k - b.k || a.left - b.left)[0];
+  if (noOne && !rivalClose && deck > P.eldenDeck && cift.left <= P.eldenL) return null;
+  if (cift.left <= P.ciftLeft || deck < P.ciftDeck || rivalClose || G.opened.some(o => o)) return cift;
+  return null;
+}
+const ids = g => g.map(t => t.id);
+
+// Yandan alınan taş işe yarar mı
+function bWantsSide(G, s, t, P) {
+  const hand = G.hands[s];
+  if (!G.opened[s]) return !!bOpenDecision(G, s, hand.concat([t]), P);
+  if (isWild(t, G)) return true;
+  if (G.pers.some(p => canAppend(p, t, G) || swappableWild(p, t, G))) return true;
+  const N = hand.filter(x => !isWild(x, G)), e = eff(t, G);
+  if (G.opened[s] === 'cift' || G.opened.includes('cift')) if (N.some(x => { const f = eff(x, G); return f.c === e.c && f.n === e.n; })) return true;
+  if (G.opened[s] !== 'seri') return false;
+  return bGrouped(autoSeri(N.concat([t]), G, P.lim)) > bGrouped(autoSeri(N, G, P.lim));
+}
+
+// Açtıktan sonra: okey kap, per indir, işle; bitebiliyorsa bit
+function bAfterOpen(G, s, run, P) {
+  const W = () => G.hands[s].filter(t => isWild(t, G)), N = () => G.hands[s].filter(t => !isWild(t, G));
+  for (let guard = 0; guard < 40; guard++) {
+    if (G.elOver || G.turn !== s) return 'end';
+    let did = false;
+    // a) rakibin perindeki okeyi kap (rakip 101 yer)
+    for (const t of N()) {
+      const i = G.pers.findIndex(p => TEAM(p.owner) !== TEAM(s) && swappableWild(p, t, G));
+      if (i >= 0) { if (!run({ type: 'isle', tid: t.id, per: i }).err) { did = true; break; } }
+    }
+    if (did) continue;
+    // a2) kendi perimizdeki okeyin yerine geçen taş elimizdeyse okeyi geri al (rakip kapmasın); rakip bitmeye yakın değilse
+    if (!bRivalClose(G, s, P)) for (const t of N()) {
+      const i = G.pers.findIndex(p => TEAM(p.owner) === TEAM(s) && swappableWild(p, t, G));
+      if (i >= 0) { if (!run({ type: 'isle', tid: t.id, per: i }).err) { did = true; break; } }
+    }
+    if (did) continue;
+    // b) okeysiz yeni per indir
+    if (G.opened[s] === 'seri') {
+      const r = autoSeri(N(), G, P.lim);
+      if (r.groups.length && bGrouped(r) < G.hands[s].length && !run({ type: 'open', mode: 'seri', groups: r.groups.map(ids) }).err) continue;
+    }
+    if (G.opened[s] === 'cift' || G.opened.includes('cift')) {
+      const c = autoCift(N(), G);
+      if (c.groups.length && bGrouped(c) < G.hands[s].length) { const r = run({ type: 'open', mode: 'cift', groups: c.groups.map(ids) }); if (r.renewed) return 'end'; if (!r.err) continue; }
+    }
+    // c) okeysiz işle
+    for (const t of N()) {
+      if (G.hands[s].length <= 1) break;
+      const i = G.pers.findIndex(p => canAppend(p, t, G));
+      if (i >= 0 && !run({ type: 'isle', tid: t.id, per: i }).err) { did = true; break; }
+    }
+    if (!did) break;
+  }
+  if (G.elOver || G.turn !== s) return 'end';
+  // d) okeyle bitiş: okeysiz her şey yere indiyse, fazla okeyleri işle, son okeyi atarak bit (karşı eller ×2)
+  let w = W(), n = N();
+  if (w.length && !n.length) {
+    while (W().length > 1) {
+      const ok = W()[0], i = G.pers.findIndex(p => TEAM(p.owner) === TEAM(s) && canAppend(p, ok, G)), j = i >= 0 ? i : G.pers.findIndex(p => canAppend(p, ok, G));
+      if (j < 0 || run({ type: 'isle', tid: ok.id, per: j }).err) break;
+    }
+    return 'okeyFinish';
+  }
+  // e) okeyle per kurup ya da okeyi işleyip bit
+  if (w.length && G.opened[s] === 'seri') {
+    const r = autoSeri(G.hands[s], G, P.lim), left = G.hands[s].length - bGrouped(r);
+    if (left === 1 && r.groups.length) { run({ type: 'open', mode: 'seri', groups: r.groups.map(ids) }); return 'finish'; }
+  }
+  if (w.length && n.length === 1) {       // elde 1 taş + okey(ler): okeyleri işle, taşı atıp bit
+    for (const ok of W()) { const j = G.pers.findIndex(p => canAppend(p, ok, G)); if (j >= 0) run({ type: 'isle', tid: ok.id, per: j }); }
+    if (!W().length) return 'finish';
+  }
+  // f) rakip bitmeye yakınsa okeyi elde tutma (elde kalırsa 101): per kur ya da güvenli yere işle
+  if (W().length && bRivalClose(G, s, P)) {
+    if (G.opened[s] === 'seri') {
+      const r = autoSeri(G.hands[s], G, P.lim);
+      const useW = r.groups.filter(g => g.some(t => isWild(t, G)));
+      if (useW.length && bGrouped(r) < G.hands[s].length) run({ type: 'open', mode: 'seri', groups: useW.map(ids) });
+    }
+    const un = bSeen(G, s);
+    for (const ok of W()) {
+      if (G.hands[s].length <= 1) break;
+      // okeyin yerine geçeceği taşın ikisi de görünüyorsa kimse alamaz
+      let best = -1, bs = -1;
+      G.pers.forEach((p, i) => {
+        if (!canAppend(p, ok, G)) return;
+        let sc = TEAM(p.owner) === TEAM(s) ? 1 : 0;
+        if (p.type === 'run') { const nn = p.hi < 13 ? p.hi + 1 : p.lo - 1; if (!un(p.c * 13 + nn - 1)) sc += 3; }
+        if (sc > bs) { bs = sc; best = i; }
+      });
+      if (best >= 0) run({ type: 'isle', tid: ok.id, per: best });
+    }
+  }
+  return 'go';
+}
+
+// Açmamış elin gücü: hazır perlerin değeri + tamamlanmayı bekleyen ikililer (eksik taş görünmüyorsa)
+function bPotential(tiles, G, un, P) {
+  const r = autoSeri(tiles, G, P.lim);
+  let pot = r.value; const rest = r.rest.map(t => eff(t, G));
+  for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) {
+    const a = rest[i], b = rest[j];
+    if (a.c === b.c) {
+      const lo = Math.min(a.n, b.n), hi = Math.max(a.n, b.n), d = hi - lo;
+      if (d === 1) { const c1 = lo > 1 ? un(a.c * 13 + lo - 2) : 0, c2 = hi < 13 ? un(a.c * 13 + hi) : 0; if (c1 + c2) pot += P.potK * (lo + hi + (c2 ? hi + 1 : lo - 1)) * Math.min(1, (c1 + c2) / 2); }
+      else if (d === 2) { const c = un(a.c * 13 + lo); if (c) pot += P.potK * 0.6 * 3 * (lo + 1) * c / 2; }
+    } else if (a.n === b.n) {
+      let c = 0; for (let k = 0; k < 4; k++) if (k !== a.c && k !== b.c) c += un(k * 13 + a.n - 1);
+      if (c) pot += P.potK * 3 * a.n * Math.min(1, c / 2);
+    }
+  }
+  return pot + (tiles.length - tiles.filter(t => !isWild(t, G)).length) * 6;
+}
+// Atılacak taş: işlek/okey yerine geçen asla, elde işe yarayanı tut, sıradaki rakibe yarayanı ve (açmadıysa) büyüğü verme
+function bDiscardPick(G, s, P) {
+  const hand = G.hands[s], N = hand.filter(t => !isWild(t, G));
+  if (!N.length) return hand[0];
+  if (hand.length === 1) return hand[0];
+  const un = bSeen(G, s), opened = !!G.opened[s], nx = NEXT(s);
+  const nxOpened = G.opened[nx], rivalClose = bRivalClose(G, s, P);
+  const taken = (G.alinan || []).filter(a => a.s === nx).map(a => eff(a.tile, G));
+  const dumped = G.piles[nx].filter(t => !isWild(t, G)).map(t => eff(t, G));
+  const plan = autoSeri(hand, G, P.lim), inGroup = new Set(plan.groups.flat().map(t => t.id));
+  const pairs = autoCift(N, G).groups.length, ciftMode = !opened && pairs >= 4 && plan.value < 80;
+  const hasWild = hand.length > N.length;
+  const basePot = P.usePot && !opened ? bPotential(hand, G, un, P) : 0;
+  let best = null, bsc = Infinity;
+  for (const t of N) {
+    const e = eff(t, G); let sc = 0;
+    if (G.pers.some(p => swappableWild(p, t, G))) sc += 5000;
+    else if (G.pers.some(p => canAppend(p, t, G))) sc += 3000;
+    if (inGroup.has(t.id)) sc += opened ? 300 : 40;
+    // elde tutma değeri
+    let keep = 0;
+    for (const u of N) {
+      if (u === t) continue; const f = eff(u, G);
+      if (f.c === e.c) {
+        const d = Math.abs(f.n - e.n);
+        if (d === 0) keep += ciftMode || G.opened[s] === 'cift' ? 30 : 1.5;
+        else if (d === 1) keep += 4 + 2 * hasWild;
+        else if (d === 2) keep += un(e.c * 13 + Math.min(e.n, f.n)) ? 2.5 + hasWild : 0.5;
+      } else if (f.n === e.n) keep += 3.5;
+    }
+    if (ciftMode && un(bKey(e))) keep += 6;
+    // sıradaki rakibe tehlike (o alır)
+    let dg = 0;
+    for (const d of [-2, -1, 1, 2]) { const m = e.n + d; if (m >= 1 && m <= 13) dg += un(e.c * 13 + m - 1) * (Math.abs(d) === 1 ? 1 : 0.4); }
+    for (let c = 0; c < 4; c++) if (c !== e.c) dg += un(c * 13 + e.n - 1) * 0.5;
+    if (nxOpened === 'cift') dg += un(bKey(e)) * 1.5;
+    for (const x of taken) { if (x.c === e.c && Math.abs(x.n - e.n) <= 2) dg += 2.5; else if (x.n === e.n) dg += 1.8; }
+    for (const y of dumped) { if (y.c === e.c && y.n === e.n) dg *= 0.5; else if (y.c === e.c && Math.abs(y.n - e.n) <= 1) dg *= 0.75; else if (y.n === e.n) dg *= 0.85; }
+    dg *= nxOpened ? 0.6 : 1 + e.n / 13;      // açmamış rakibe büyük taş 101'e yaklaştırır
+    if (P.usePot && !opened) keep = (basePot - bPotential(hand.filter(x => x !== t), G, un, P)) * P.wPot + (ciftMode ? keep : 0);
+    sc += P.wKeep * keep + P.wDanger * dg;
+    // değer: açtıysak büyük taş elde kalınca yazılır
+    if (opened) sc -= e.n * P.wVal * (rivalClose ? 2.5 : 1);
+    if (sc < bsc) { bsc = sc; best = t; }
+  }
+  return best;
+}
+
+function botPlay(G, s, run, P = BOT_P) {
+  if (G.phase === 'draw') {
+    const p = G.piles[LEFT(s)], top = p[p.length - 1];
+    if (top && bWantsSide(G, s, top, P)) run({ type: 'take' });
+    else { const r = run({ type: 'draw' }); if (G.elOver || r.renewed || r.deckEnd) return; }
+  }
+  if (G.elOver || G.turn !== s) return;
+  if (!G.opened[s]) {
+    const d = bOpenDecision(G, s, G.hands[s], P);
+    if (d) { const r = run({ type: 'open', mode: d.mode, groups: d.groups.map(ids) }); if (r.renewed || G.elOver) return; }
+  }
+  if (G.side && !G.opened[s]) {          // yandan aldı ama açamadı: geri bırak
+    const r = run({ type: 'putBack' }); if (G.elOver || r.renewed || r.deckEnd || G.turn !== s) return;
+    const d = bOpenDecision(G, s, G.hands[s], P);
+    if (d) { const r2 = run({ type: 'open', mode: d.mode, groups: d.groups.map(ids) }); if (r2.renewed || G.elOver) return; }
+  }
+  if (G.opened[s]) { const st = bAfterOpen(G, s, run, P); if (st === 'end') return; }
+  if (G.elOver || G.turn !== s) return;
+  let t = bDiscardPick(G, s, P);
+  let r = run({ type: 'discard', tid: t.id });
+  if (r.err) {                               // emniyet: geçerli bir atış bul
+    if (r.mustOpen) { run({ type: 'putBack' }); if (G.elOver || G.turn !== s) return; }
+    for (const u of G.hands[s].slice().sort((a, b) => isWild(a, G) - isWild(b, G))) { r = run({ type: 'discard', tid: u.id }); if (!r.err) break; }
+  }
+}
+//</bot>
 // ======================================================================
 
 const $ = s => document.querySelector(s);
@@ -734,16 +1004,8 @@ function botTick() {
   botBusy = true;
   try {
     const run = a => { const n = G.penLog.length, r = act(G, s, a); if (G.penLog.length > n) hostStamp(G.penLog[G.penLog.length - 1]); return r; };
-    if (G.phase === 'draw') { run({ type: 'draw' }); if (G.elOver) return hostBroadcast(); }
-    const a = autoSeri(G.hands[s], G);
-    if (!G.opened[s] && a.groups.length) run({ type: 'open', mode: 'seri', groups: a.groups.map(g => g.map(t => t.id)) });
-    if (!G.opened[s]) { const c = autoCift(G.hands[s], G); if (c.groups.length >= 5) run({ type: 'open', mode: 'cift', groups: c.groups.map(g => g.map(t => t.id)) }); }
-    if (G.opened[s] === 'seri') { const b = autoSeri(G.hands[s], G).groups; if (b.length) run({ type: 'open', mode: 'seri', groups: b.map(g => g.map(t => t.id)) }); }
-    if (G.opened[s]) for (const t of G.hands[s].slice()) { const i = G.pers.findIndex(p => swappableWild(p, t, G) || canAppend(p, t, G)); if (i >= 0 && G.hands[s].length > 1) run({ type: 'isle', tid: t.id, per: i }); }
-    const rest = autoSeri(G.hands[s], G).rest.filter(t => !isWild(t, G));
-    const safe = rest.filter(t => !G.pers.some(p => canAppend(p, t, G)));
-    const pick = safe.sort((x, y) => eff(y, G).n - eff(x, G).n)[0] || rest[0] || G.hands[s].find(t => !isWild(t, G)) || G.hands[s][0];
-    run({ type: 'discard', tid: pick.id });
+    botPlay(G, s, run);
+    if (G.elOver) return hostBroadcast();
     if (Math.random() < 0.12) hostLaf(H.seats[s].name, VARSAYILAN_LAF.oyuncu[Math.floor(Math.random() * VARSAYILAN_LAF.oyuncu.length)]);
     hostBroadcast();
   } finally { botBusy = false; }
