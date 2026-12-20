@@ -595,7 +595,12 @@ const BOT_P = {
   ciftMin: 5,
   ciftLeft: 7,         // çiftle açınca elde kalan artık taş (×2 yazılır) en fazla bu kadarsa aç
   ciftDeck: 6,         // deste bunun altına inince çifte razı ol
-  okeySlack: 2,        // okeysiz açış en iyisinden en fazla bu kadar fazla taş bırakıyorsa okeyi elde tut
+  okeySlack: 2,  earlyL: 10,          // baskı yokken açınca elde bundan fazla taş kalacaksa açma
+  okeyWait: true,      // baskı yokken okeyi yere koyarak açma
+  pressDeck: 8,        // deste bu kadar ya da azsa baskı var
+  pressAny: true,      // masada biri (rakip) açtıysa baskı var
+  minK: true,          // 101'e yeten en az okeyli açışı seç
+  ciftStrict: true,    // 5 çift olur olmaz değil: az taş kalınca, deste azalınca ya da baskı varken 6+ çiftle aç
   wDanger: 2.2, wKeep: 1, wVal: 1.2, wPot: 1, potK: 0.35, usePot: true,
 };
 const bKey = e => e.c * 13 + e.n - 1;
@@ -657,13 +662,19 @@ function bOpenDecision(G, s, hand, P) {
   const seri = cands.filter(c => c.mode === 'seri');
   if (seri.length) {
     const minL = Math.min(...seri.map(c => c.left));
-    const pick = seri.find(c => c.k === 0 && c.left <= minL + P.okeySlack) || seri.find(c => c.left === minL);
+    const pick = P.minK ? seri[0] : (seri.find(c => c.k === 0 && c.left <= minL + P.okeySlack) || seri.find(c => c.left === minL));
+    const pressure = rivalClose || deck <= P.pressDeck || (P.pressAny && bRivals(s).some(r => G.opened[r]));
+    if (!pressure && P.okeyWait && pick.k > 0) return null;
+    if (!pressure && pick.left > P.earlyL) return null;
     if (noOne && !rivalClose && deck > P.eldenDeck && pick.left <= P.eldenL) return null;   // elden kovala
     if (noOne && !rivalClose && deck > P.waitDeck && pick.left > P.waitL) return null;
     return pick;
   }
   const cift = cands.filter(c => c.mode === 'cift').sort((a, b) => a.k - b.k || a.left - b.left)[0];
   if (noOne && !rivalClose && deck > P.eldenDeck && cift.left <= P.eldenL) return null;
+  if (P.okeyWait && cift.k > 0 && !(rivalClose || deck <= P.pressDeck || G.opened.some(o => o))) return null;
+  const pressC = rivalClose || deck <= P.pressDeck || (P.pressAny && bRivals(s).some(r => G.opened[r]));
+  if (P.ciftStrict) return cift.left <= P.ciftLeft || rivalClose || deck <= P.pressDeck || (pressC && cift.groups.length >= 6) ? cift : null;
   if (cift.left <= P.ciftLeft || deck < P.ciftDeck || rivalClose || G.opened.some(o => o)) return cift;
   return null;
 }
