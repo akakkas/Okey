@@ -600,6 +600,7 @@ const BOT_P = {
   pressDeck: 8,        // deste bu kadar ya da azsa baskı var
   pressAny: true,      // masada biri (rakip) açtıysa baskı var
   minK: true,          // 101'e yeten en az okeyli açışı seç
+  islekMin: 3,         // açınca hemen işlenebilecek taş bu kadar ya da fazlaysa erken açılabilir
   ciftStrict: true,    // 5 çift olur olmaz değil: az taş kalınca, deste azalınca ya da baskı varken 6+ çiftle aç
   wDanger: 2.2, wKeep: 1, wVal: 1.2, wPot: 1, potK: 0.35, usePot: true,
 };
@@ -647,6 +648,13 @@ function bOpenCands(G, hand, P) {
   }
   return out;
 }
+// Açınca elde kalacak taşlardan kaçı yerdeki perlere hemen işlenir (sırayla uzayan seriler dahil)
+function bIslekCount(G, rest) {
+  const pers = G.pers.map(p => ({ ...p, tiles: p.tiles.slice(), rep: { ...p.rep } }));
+  const left = rest.filter(t => !isWild(t, G)); let n = 0, ch = true;
+  while (ch) { ch = false; for (let i = 0; i < left.length; i++) { const p = pers.find(q => canAppend(q, left[i], G)); if (p) { appendTile(p, left[i], G); left.splice(i, 1); n++; ch = true; break; } } }
+  return n;
+}
 // Açmamış bot için karar: açılacak plan ya da null (bekle)
 function bOpenDecision(G, s, hand, P) {
   if (!bCanOpenNow(G, s)) return null;
@@ -663,7 +671,7 @@ function bOpenDecision(G, s, hand, P) {
   if (seri.length) {
     const minL = Math.min(...seri.map(c => c.left));
     const pick = P.minK ? seri[0] : (seri.find(c => c.k === 0 && c.left <= minL + P.okeySlack) || seri.find(c => c.left === minL));
-    const pressure = rivalClose || deck <= P.pressDeck || (P.pressAny && bRivals(s).some(r => G.opened[r]));
+    const pressure = rivalClose || deck <= P.pressDeck || (P.pressAny && bRivals(s).some(r => G.opened[r])) || bIslekCount(G, pick.rest) >= P.islekMin;
     if (!pressure && P.okeyWait && pick.k > 0) return null;
     if (!pressure && pick.left > P.earlyL) return null;
     if (noOne && !rivalClose && deck > P.eldenDeck && pick.left <= P.eldenL) return null;   // elden kovala
@@ -673,8 +681,9 @@ function bOpenDecision(G, s, hand, P) {
   const cift = cands.filter(c => c.mode === 'cift').sort((a, b) => a.k - b.k || a.left - b.left)[0];
   if (noOne && !rivalClose && deck > P.eldenDeck && cift.left <= P.eldenL) return null;
   if (P.okeyWait && cift.k > 0 && !(rivalClose || deck <= P.pressDeck || G.opened.some(o => o))) return null;
-  const pressC = rivalClose || deck <= P.pressDeck || (P.pressAny && bRivals(s).some(r => G.opened[r]));
-  if (P.ciftStrict) return cift.left <= P.ciftLeft || rivalClose || deck <= P.pressDeck || (pressC && cift.groups.length >= 6) ? cift : null;
+  const islekC = bIslekCount(G, cift.rest) >= P.islekMin;
+  const pressC = rivalClose || deck <= P.pressDeck || (P.pressAny && bRivals(s).some(r => G.opened[r])) || islekC;
+  if (P.ciftStrict) return cift.left <= P.ciftLeft || rivalClose || deck <= P.pressDeck || islekC || (pressC && cift.groups.length >= 6) ? cift : null;
   if (cift.left <= P.ciftLeft || deck < P.ciftDeck || rivalClose || G.opened.some(o => o)) return cift;
   return null;
 }
