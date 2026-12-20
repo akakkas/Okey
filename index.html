@@ -110,6 +110,7 @@ td,th{padding:3px 6px;border-bottom:1px solid #fff2;text-align:left;vertical-ali
     <button id="btnWatch" class="alt">Yancı olarak izle 👀</button>
     <button id="btnDemo" style="background:#f5c542">🤖 Botlarla dene (tek başına)</button>
     <div id="startErr" style="color:#ffb4a6;font-size:14px"></div>
+    <div class="surum" style="font-size:11px;opacity:.6;text-align:center"></div>
   </div>
 </div>
 
@@ -133,7 +134,7 @@ td,th{padding:3px 6px;border-bottom:1px solid #fff2;text-align:left;vertical-ali
 <div id="game" class="hidden">
   <div id="top">
     <b id="tScore"></b><span id="tEl"></span><span class="sp"></span>
-    <span id="tInfo"></span>
+    <span id="tInfo"></span><span class="surum" style="font-size:10px;opacity:.5;margin-left:6px"></span>
     <button id="btnFs" class="alt" style="padding:4px 10px">⛶</button>
     <button id="btnLaf" style="padding:4px 10px">💬</button>
     <button id="btnSkor" class="alt" style="padding:4px 10px">📋</button>
@@ -171,6 +172,7 @@ td,th{padding:3px 6px;border-bottom:1px solid #fff2;text-align:left;vertical-ali
 
 <script>
 // ======================================================================
+const SURUM = 'botlar v3 · 20 Ara';   // ekranda görünen sürüm etiketi: oyun güncellenince değiştir
 //<engine>  — kural motoru (DOM'suz; Node'da test edilebilir)
 const RENK = ['sarı', 'mavi', 'siyah', 'kırmızı', 'sahte'];
 const TEAM = s => s % 2;                 // 0&2 = ekip 0 · 1&3 = ekip 1
@@ -1324,6 +1326,7 @@ function tamEkran() {
   if (!document.fullscreenElement && req) Promise.resolve(req.call(d)).then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch { } }).catch(() => { });
 }
 $('#btnFs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else tamEkran(); };
+document.querySelectorAll('.surum').forEach(e => e.textContent = SURUM);
 ['#btnCreate', '#btnJoin', '#btnWatch', '#btnDemo'].forEach(b => $(b).addEventListener('click', tamEkran));
 // perler sığmazsa taşları küçült
 function fitPers() {
