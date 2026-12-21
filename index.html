@@ -175,7 +175,7 @@ td,th{padding:3px 6px;border-bottom:1px solid #fff2;text-align:left;vertical-ali
 
 <script>
 // ======================================================================
-const SURUM = 'botlar v3 · 20 Ara';   // ekranda görünen sürüm etiketi: oyun güncellenince değiştir
+const SURUM = 'botlar v4 · 21 Ara';   // ekranda görünen sürüm etiketi: oyun güncellenince değiştir
 //<engine>  — kural motoru (DOM'suz; Node'da test edilebilir)
 const RENK = ['sarı', 'mavi', 'siyah', 'kırmızı', 'sahte'];
 const TEAM = s => s % 2;                 // 0&2 = ekip 0 · 1&3 = ekip 1
@@ -1031,7 +1031,6 @@ function botTick() {
     const run = a => { const n = G.penLog.length, r = act(G, s, a); if (G.penLog.length > n) hostStamp(G.penLog[G.penLog.length - 1]); return r; };
     botPlay(G, s, run);
     if (G.elOver) return hostBroadcast();
-    if (Math.random() < 0.12) hostLaf(H.seats[s].name, VARSAYILAN_LAF.oyuncu[Math.floor(Math.random() * VARSAYILAN_LAF.oyuncu.length)]);
     hostBroadcast();
   } finally { botBusy = false; }
 }
